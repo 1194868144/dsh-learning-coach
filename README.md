@@ -20,8 +20,10 @@
 - **纯文字输出**：不用 emoji 或符号当标签，重点、易错都用文字写。
 - **错题与卡点**：`learn_note` 追加到 `log.jsonl`，下次开场自动带出来。
 - **教练技能**：内置 `learning-coach` 技能，规定开场、定目标、讲解、提示分级、卡住拆节等流程。
+- **只读学习面板**：侧边栏“学习面板”入口，一屏看总进度、当前小节与学习点、学习路线和最近记录；只读展示，不直接改计划或日志。
+- **面板与教练分工**：面板负责“看清到哪了、下一步学什么”，改学习状态仍然在对话里走教练的教学与验收流程。
 
-v1 不含：插件自建的客户端面板、图表、间隔重复算法、打卡、云端同步、多用户。规划选项复用 DSH 内置的 `ask_user_question`，不是插件自己的 UI。
+0.5 起提供只读学习面板；不含图表、间隔重复算法、打卡、云端同步、多用户。规划选项复用 DSH 内置的 `ask_user_question`，不是插件自己的 UI。
 
 ## 安装
 
@@ -42,6 +44,22 @@ plugin_manager install_bundle target="C:/Users/you/dsh-learning-coach"
 安装后**新开一个会话**，说“教我 Vue”“教我英语四级”或“继续学数学”，agent 会加载 `learning-coach` 技能并调用 `learn_*` 工具。
 
 升级时重新执行 `install_bundle` 即可；卸载用 `remove_bundle`，不会删除学习数据。
+
+## 学习面板
+
+安装并启用插件后，左侧边栏会出现“学习面板”。打开后是当前科目的只读仪表盘：
+
+- 顶部切换科目、刷新数据；有多个科目时按 `plan.json` 自动列出。
+- 第一屏：计划标题、目标、基础与节奏、总进度、当前阶段和“继续本节”入口。
+- 当前小节：下一步学习点、验收命令、最近一次自测状态；右侧列出本节全部学习点。
+- 学习路线：各阶段完成度、当前阶段的三个小节，以及计划里缺学习点的小节提示。
+- 最近记录：完成、自测、验收、错题、笔记等时间线；数据目录显示在最底部。
+
+面板只读：所有按钮只做导航或打开新会话，不会修改 `plan.json` / `log.jsonl`。“继续当前小节”和“开始本节”会打开一个新会话，并把“继续某科目某小节”的提示预填到输入框，由你确认后发送。要标记完成、记录错题或调整计划，仍在对话里让教练调用 `learn_*` 工具。
+
+主题跟随 DSH 的浅色/深色设置，不单独保存主题。新增或升级插件后，若侧边栏还没有入口，刷新一次页面或重启 DSH；安装后第一次打开需要先加载一次客户端 bundle。
+
+数据由 Host 的只读接口 `GET /dsh-learning-coach/api/overview` 提供，浏览器端不直接读文件。没有计划时会显示空状态，引导去对话里创建第一份计划。
 
 ## 配置：数据目录设在哪里
 
@@ -197,10 +215,10 @@ plugin_manager install_bundle target="C:/Users/you/dsh-learning-coach"
 
 ```bash
 cd E:/dsh-pugs-cj/dsh-learning-coach
-node --test --test-isolation=none test/store.test.mjs test/verify.test.mjs test/tools.test.mjs test/skill.test.mjs test/config.test.mjs
+node --test --test-isolation=none test/store.test.mjs test/verify.test.mjs test/tools.test.mjs test/skill.test.mjs test/config.test.mjs test/panel.test.mjs
 ```
 
-无构建步骤，`lib/` 直接是 ESM 源码。测试覆盖计划规范化/原子写/revision 保护/状态重开、学习点与拓展上限、命令白名单/超时/输出截断、自测门禁、工具层完成门槛与日志、数据目录默认值/`~` 展开，以及技能文本约束（通用科目、两条验收路径、规划面板、禁用任务清单、无 emoji）。
+无构建步骤，`lib/` 直接是 ESM 源码；客户端文件 `lib/client.js` 由 DSH 的模块加载器直接加载。测试覆盖计划规范化/原子写/revision 保护/状态重开、学习点与拓展上限、命令白名单/超时/输出截断、自测门禁、工具层完成门槛与日志、数据目录默认值/`~` 展开、只读 overview 路由与空状态、客户端 manifest，以及技能文本约束（通用科目、两条验收路径、规划面板、禁用任务清单、无 emoji）。
 
 ## 已知限制
 
