@@ -15,7 +15,7 @@
 - **完成门槛**：有自动验收的小节必须先通过验收，且验收后结构没被改过；没有自动验收的小节必须写 `evidence`。
 - **讲完必须停**：验收通过后只做小结并询问“先拓展 / 进下一节”，不自动开讲下一节。
 - **调研与拓展**：写计划前用 `web_search` / `web_fetch` 核对大纲（编程看官方文档，非编程看大纲/教材/课程标准）与常见坑，链接记进 `sources`；核心点讲完后可按兴趣拓展，每节最多 2 块。
-- **规划用面板**：定目标、基础、时间、成功标准和计划确认都走 `ask_user_question` 的可点选项，用户也可以直接在面板里自定义回复；答完再调研、再落盘。
+- **规划与练习用面板**：定目标、基础、时间、成功标准和计划确认都走 `ask_user_question` 的可点选项；随堂练习、口头验收也出成单选、多选卡片，解释题用自定义回答。答完再调研、再落盘或判定。
 - **不刷任务清单**：学习过程不调用 `todo_write`，避免 DSH 任务卡一直挂着“进行中”；进度由 `learn_*` 记录并在正文里汇报。
 - **纯文字输出**：不用 emoji 或符号当标签，重点、易错都用文字写。
 - **错题与卡点**：`learn_note` 追加到 `log.jsonl`，下次开场自动带出来。
@@ -23,7 +23,7 @@
 - **只读学习面板**：侧边栏“学习面板”入口，一屏看总进度、当前小节与学习点、学习路线和最近记录；只读展示，不直接改计划或日志。
 - **面板与教练分工**：面板负责“看清到哪了、下一步学什么”，改学习状态仍然在对话里走教练的教学与验收流程。
 
-0.5 起提供只读学习面板；不含图表、间隔重复算法、打卡、云端同步、多用户。规划选项复用 DSH 内置的 `ask_user_question`，不是插件自己的 UI。
+0.5 起提供只读学习面板；不含图表、间隔重复算法、打卡、云端同步、多用户。规划和练习的选项卡复用 DSH 内置的 `ask_user_question`，不是插件自己的 UI。
 
 ## 安装
 
@@ -34,7 +34,7 @@
 在 DSH 会话里让 agent 执行：
 
 ```text
-plugin_manager install_bundle target="dsh-learning-coach@0.5.0"
+plugin_manager install_bundle target="dsh-learning-coach@0.5.1"
 ```
 
 npm 包页：https://www.npmjs.com/package/dsh-learning-coach
@@ -230,14 +230,14 @@ cd E:/dsh-pugs-cj/dsh-learning-coach
 node --test --test-isolation=none test/store.test.mjs test/verify.test.mjs test/tools.test.mjs test/skill.test.mjs test/config.test.mjs test/panel.test.mjs
 ```
 
-无构建步骤，`lib/` 直接是 ESM 源码；客户端文件 `lib/client.js` 由 DSH 的模块加载器直接加载。测试覆盖计划规范化/原子写/revision 保护/状态重开、学习点与拓展上限、命令白名单/超时/输出截断、自测门禁、工具层完成门槛与日志、数据目录默认值/`~` 展开、只读 overview 路由与空状态、客户端 manifest，以及技能文本约束（通用科目、两条验收路径、规划面板、禁用任务清单、无 emoji）。
+无构建步骤，`lib/` 直接是 ESM 源码；客户端文件 `lib/client.js` 由 DSH 的模块加载器直接加载。测试覆盖计划规范化/原子写/revision 保护/状态重开、学习点与拓展上限、命令白名单/超时/输出截断、自测门禁、工具层完成门槛与日志、数据目录默认值/`~` 展开、只读 overview 路由与空状态、客户端 manifest，以及技能文本约束（通用科目、两条验收路径、规划与练习面板、禁用任务清单、无 emoji）。
 
 ## 已知限制
 
 - 单用户、本地文件；并发写不同科目没问题，同一科目由进程内锁串行化，跨进程不锁。
 - 非编程科目的验收是主观判断：教练按 `rubric.md` 对照，可能有偏差；把评分点写具体、evidence 写具体，能减少争议。
 - 数据目录默认是 `~/study/learning`；从 0.3 升级且旧数据在 `D:/study/learning` 时，按“配置”一节把 `dataDir` 指过去，否则会看不到旧进度。
-- 规划面板复用 DSH 的 `ask_user_question`；当前预设没有这个工具时，教练退回“编号选项 + 自定义回复”的文字提问。
+- 规划和练习面板复用 DSH 的 `ask_user_question`；当前预设没有这个工具时，教练退回“编号选项 + 自定义回复”的文字提问。
 - 学习会话不再生成 DSH 任务清单；旧会话里已经出现的任务卡属于历史消息，不会自动消失，新会话不会再有。
 - `learn_verify` 每次都会让 revision +1（因为写了 `lastVerify`）；自动补跑自测时会再 +1；改计划前重新 `learn_status`。
 - 白名单挡的是计划/prompt 注入带来的 shell 串联，不是安全沙箱：`node -e`、`npm run` 本身就能执行任意代码。只运行你信得过的计划。

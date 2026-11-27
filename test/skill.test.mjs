@@ -11,6 +11,16 @@ test('planning questions use the ask_user_question panel with custom replies', (
   assert.match(skill, /id:"goal"/)
 })
 
+test('practice and oral checks use single, multi, and custom-answer cards', () => {
+  assert.match(skill, /小练习与口头验收：选项卡优先/)
+  assert.match(skill, /multi_select:true/)
+  assert.match(skill, /省略 `options`/)
+  assert.match(skill, /跳过不是答对/)
+  assert.match(skill, /不能标成“\(Recommended\)”/)
+  assert.match(skill, /l07-p1-q5/)
+  assert.match(skill, /有 `ask_user_question`，却把小练习或口头验收写成/)
+})
+
 test('coach covers both programming and non-programming subjects', () => {
   assert.match(skill, /编程和非编程/)
   assert.match(skill, /非编程科目/)
