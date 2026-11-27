@@ -1,18 +1,20 @@
 # dsh-learning-coach
 
-给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 用的学习教练插件：按科目保存一份可验收的学习计划，agent 按小节教学、出练习、跑验收、记错题，下次会话接着上次继续。
+给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 用的通用学习教练插件：编程和非编程科目都能带。按科目保存一份可验收的学习计划，agent 按小节教学、出练习、验收、记错题，下次会话接着上次继续。
 
-它解决的是“学一半就散”的问题：进度落成本地纯文本，不依赖聊天记录；每节尽量有能跑的命令验收，而不是“看完了就算学会”。
+它解决的是“学一半就散”的问题：进度落成本地纯文本，不依赖聊天记录；编程类尽量用能跑的命令验收，非编程类用讲解、练习和口头验收，而不是“看完了就算学会”。
 
 ## 功能
 
-- **按科目隔离**：`vue`、`java-web` 各自一份计划、日志和练习目录。
+- **通用科目**：`vue`、`python`、`english`、`math`、`politics` 各自一份计划、日志和练习目录。
+- **两条验收路径**：
+  - 编程类：`learn_verify` 在练习目录运行白名单命令，失败会记录，不能直接标记完成；
+  - 非编程类：讲解 + 练习 + 2-3 道口头/书面题，通过后把用户的具体表现写进 `evidence`。
 - **计划驱动**：阶段 → 小节，每节 4-8 个学习点，有目标、大纲和验收方式；改计划要带 revision，防止盲覆盖。
-- **可执行验收**：`learn_verify` 在练习目录运行白名单命令；失败会记录，不能直接标记完成。
 - **验收脚本先自证**：每份自动验收都要求配 `acceptance.selfTest`；`learn_verify` 会先确认自测通过，自测失败就中止并明确“与用户代码无关”，不拿用户当小白鼠。
-- **完成门槛**：有验收的小节必须先通过验收，且验收后结构没被改过；没有自动验收的小节必须写 `evidence`。
+- **完成门槛**：有自动验收的小节必须先通过验收，且验收后结构没被改过；没有自动验收的小节必须写 `evidence`。
 - **讲完必须停**：验收通过后只做小结并询问“先拓展 / 进下一节”，不自动开讲下一节。
-- **调研与拓展**：写计划前用 `web_search` / `web_fetch` 核对大纲与常见坑，链接记进 `sources`；核心点讲完后可按兴趣拓展，每节最多 2 块，讲完再要拓展会明确告知“本节知识点已讲完”。
+- **调研与拓展**：写计划前用 `web_search` / `web_fetch` 核对大纲（编程看官方文档，非编程看大纲/教材/课程标准）与常见坑，链接记进 `sources`；核心点讲完后可按兴趣拓展，每节最多 2 块。
 - **规划用面板**：定目标、基础、时间、成功标准和计划确认都走 `ask_user_question` 的可点选项，用户也可以直接在面板里自定义回复；答完再调研、再落盘。
 - **不刷任务清单**：学习过程不调用 `todo_write`，避免 DSH 任务卡一直挂着“进行中”；进度由 `learn_*` 记录并在正文里汇报。
 - **纯文字输出**：不用 emoji 或符号当标签，重点、易错都用文字写。
@@ -37,39 +39,62 @@ git clone https://github.com/1194868144/dsh-learning-coach.git
 plugin_manager install_bundle target="C:/Users/you/dsh-learning-coach"
 ```
 
-安装后**新开一个会话**，说“教我 Vue”或“继续学 Vue”，agent 会加载 `learning-coach` 技能并调用 `learn_*` 工具。
+安装后**新开一个会话**，说“教我 Vue”“教我英语四级”或“继续学数学”，agent 会加载 `learning-coach` 技能并调用 `learn_*` 工具。
 
 升级时重新执行 `install_bundle` 即可；卸载用 `remove_bundle`，不会删除学习数据。
 
-## 配置
+## 配置：数据目录设在哪里
 
-`cordis.patch.yml` 默认：
+插件包里的 `cordis.patch.yml` 只负责把插件注册进 DSH，**不含 `dataDir`**。你自己的数据目录要写在**当前 profile 的 `cordis.patch.yml`** 里；升级或重装插件不会覆盖这个文件。
+
+配置文件位置（DSH 配置目录下的 `profiles/<profile>/cordis.patch.yml`）：
+
+| 系统 / 安装方式 | 文件 |
+| --- | --- |
+| Windows 桌面版（默认 `desktop` profile） | `C:\Users\<你的用户名>\.dsh\profiles\desktop\cordis.patch.yml` |
+| macOS / Linux 桌面版 | `~/.dsh/profiles/desktop/cordis.patch.yml` |
+| 其他 profile | `~/.dsh/profiles/<profile>/cordis.patch.yml` |
+
+打开这个文件，在顶层数组里加一项（如果已经有 `learning-coach`，把 `config` 合并进去，不要重复加）：
 
 ```yaml
-- insert:
-    - id: learning-coach
-      name: dsh-learning-coach
-      config:
-        dataDir: D:/study/learning
+- id: learning-coach
+  name: dsh-learning-coach
+  config:
+    dataDir: ~/study/learning
 ```
 
-`D:/study/learning` 是开发机上的默认值，装到别的机器请覆盖成自己的目录（Windows 路径用正斜杠或双反斜杠）。
+- Windows 路径用正斜杠（`D:/study/learning`）或双反斜杠（`D:\\study\\learning`）；YAML 里不要用单反斜杠转义。
+- 也可以写 `~/study/learning`，插件会展开成当前用户的主目录。
+- 建议写绝对路径；相对路径会相对 DSH 进程的工作目录解析，容易跑偏。
 
-可在 profile 的 Cordis 配置里覆盖：
+**默认值**：不配置时使用 `~/study/learning`（Windows 为 `C:\Users\<你>\study\learning`）。`dataDir` 下每个科目一个子目录。
+
+从 0.3 及更早版本升级：旧默认值是开发机的 `D:/study/learning`。如果你的进度在那里，要么把目录搬到新的默认位置，要么在 profile 的 `cordis.patch.yml` 里把 `dataDir` 设成 `D:/study/learning`。改完重启 DSH 生效。
 
 | 键 | 默认 | 说明 |
 | --- | --- | --- |
-| `dataDir` | `D:/study/learning` | 科目目录的父目录 |
+| `dataDir` | `~/study/learning` | 科目目录的父目录 |
 | `verifyAllow` | 见下 | 允许的验收命令首个可执行名 |
 | `defaultTimeoutMs` | `120000` | 验收默认超时（1000–600000） |
 | `outputTailChars` | `12000` | 返回给模型的输出尾部字符数（2000–100000） |
 
-默认白名单：`npm`、`pnpm`、`yarn`、`bun`、`npx`、`node`、`deno`、`go`、`cargo`、`python`、`python3`、`py`、`pytest`、`mvn`、`mvnw`、`gradle`、`gradlew`、`java`、`javac`、`dotnet`。
+默认白名单覆盖常见技术栈：`node`、`npm`、`pnpm`、`yarn`、`bun`、`npx`、`deno`、`python`、`python3`、`py`、`pytest`、`go`、`cargo`、`rustc`、`java`、`javac`、`mvn`、`mvnw`、`gradle`、`gradlew`、`kotlin`、`kotlinc`、`scala`、`sbt`、`dotnet`、`gcc`、`g++`、`clang`、`clang++`、`make`、`cmake`、`ruby`、`php`、`swift`、`elixir`、`mix`、`lua`、`rscript`、`r`、`julia`。
+
+需要别的运行器时，在 profile 的 `cordis.patch.yml` 里加 `verifyAllow`，它会**替换**默认白名单，所以要把还要用的运行器一起写上：
+
+```yaml
+- id: learning-coach
+  name: dsh-learning-coach
+  config:
+    dataDir: ~/study/learning
+    verifyAllow: [node, npm, python, gcc, make]
+```
 
 ## 数据布局
 
 ```text
-D:/study/learning/
+~/study/learning/
 └── vue/
     ├── plan.json        # 计划与进度（唯一事实来源）
     ├── plan.md          # 自动生成的人读视图，可随时删掉重建
@@ -118,10 +143,20 @@ D:/study/learning/
 
 - `status`：`todo` / `done` / `skipped`；当前小节 = 第一个 `todo`。
 - `points`：4-8 个可独立讲清、可单独检查的学习点；少于 4 或多余 8 会被拒绝（v0.1 旧计划可暂时没有，补写时按新规则）。
+- `acceptance`：可选。编程类写验收命令与 `selfTest`；非编程类省略，把练习交付物和 2-3 个口头题写进 `outline`。
 - `progress.learnedPoints`：已讲学习点的 1-based 编号；`progress.extensions`：本节拓展，最多 2 块。
 - `revision`：每次写计划 +1；`learn_plan_set` 对已有计划强制 `expectedRevision`。
 - `structureKey`：标题/大纲/points/验收命令（含 selfTest）的指纹。改这些字段会让该节重开为 `todo`，旧自测与验收失效；只改阶段标题不会。
 - 手改 `plan.json` 后建议调用一次 `learn_plan_set` 让 revision 和 `plan.md` 对齐；不要让 agent 用普通编辑工具改它。
+
+非编程科目的练习目录不需要构建工程，例如：
+
+```text
+~/study/learning/english/exercises/s1-l1/
+├── README.md      # 材料、题目、要求
+├── answer.md      # 用户作答（也可以直接在对话里答）
+└── rubric.md      # 评分点、参考答案、常见错误
+```
 
 ## 工具
 
@@ -130,9 +165,9 @@ D:/study/learning/
 | `learn_status(subject?)` | 无参数列科目与进度；有参数返回目标、当前小节、学习点覆盖、拓展、自测状态、完整计划、最近日志与错题。 |
 | `learn_plan_set(subject, plan, expectedRevision?)` | 创建或整表替换计划；新/改小节须 4-8 个点，自动验收须带 `selfTest`；命令须合法，未变动的旧小节保留原样。 |
 | `learn_lesson_progress(subject, lessonId?, action, points?, title?)` | `teach` 标记学习点已讲；`extend` 记录拓展（先讲完核心点，最多 2 块）。 |
-| `learn_self_test(subject, lessonId?, timeoutMs?)` | 跑 `acceptance.selfTest`，证明验收脚本“正解过、骨架挂”；结果写入 `lastSelfTest`。 |
-| `learn_verify(subject, lessonId?, timeoutMs?)` | 自测未通过或已失效时先自动自测；通过后才跑验收命令，写 `lastVerify` 和日志。 |
-| `learn_complete_lesson(subject, lessonId?, skipped?, reason?, evidence?)` | 完成/跳过；有验收时必须先通过验收，无验收时必须给 evidence；还有没标已讲的学习点时会警告。 |
+| `learn_self_test(subject, lessonId?, timeoutMs?)` | 仅自动验收：跑 `acceptance.selfTest`，证明验收脚本“正解过、骨架挂”；结果写入 `lastSelfTest`。 |
+| `learn_verify(subject, lessonId?, timeoutMs?)` | 仅自动验收：自测未通过或已失效时先自动自测；通过后才跑验收命令，写 `lastVerify` 和日志。 |
+| `learn_complete_lesson(subject, lessonId?, skipped?, reason?, evidence?)` | 完成/跳过；有自动验收时必须先通过验收，无自动验收时必须给 evidence；还有没标已讲的学习点时会警告。 |
 | `learn_note(subject, lessonId?, kind, text)` | 追加 `note` / `mistake` / `blocker` / `idea`。 |
 
 `learn_self_test` / `learn_verify` 返回失败时，说明的是**脚本**或**练习题面**的问题，要先修脚本再验用户代码；只有自测通过后跑出的失败才是用户代码的问题。
@@ -147,26 +182,31 @@ D:/study/learning/
 
 ## 典型流程
 
-1. 新会话说“教我 Vue”。
+1. 新会话说“教我 Vue”或“教我英语四级”。
 2. 教练用可选面板问目标、基础、时间、成功标准（也可以直接输入自定义答案），先联网核对大纲和常见坑，给出计划草案（每节 4-8 个学习点），再用面板确认。
 3. 确认后 `learn_plan_set` 落盘（自动验收的小节必须带 `selfTest`）。
-4. 建练习目录与 `selftest.mjs`，先 `learn_self_test` 证明脚本严谨（正解过、骨架/半对挂）。
-5. 每节：讲一个学习点 → 小练习 → 标记 `learn_lesson_progress` … 讲完做整节练习 → `learn_verify` → 通过后 `learn_complete_lesson`。
-6. 通过后停下小结，用面板问“先拓展本节、进入下一节，还是做两道综合题”；拓展最多 2 块，讲完再要拓展会告知本节知识点已讲完。
-7. 下次会话：`learn_status` 自动带出进度、上次卡点和错题。
+4. 编程类：建练习目录与 `selftest.mjs`，先 `learn_self_test` 证明脚本严谨（正解过、骨架/半对挂）。非编程类：建 `README.md`、作答文件和 `rubric.md`，不建验收脚本。
+5. 每节：讲一个学习点 → 小练习 → 标记 `learn_lesson_progress` … 讲完做整节练习。
+6. 验收：
+   - 编程类：`learn_verify` → 通过后 `learn_complete_lesson`；
+   - 非编程类：按 `rubric.md` 问 2-3 道题 → 通过后 `learn_complete_lesson(evidence:"...")`。
+7. 通过后停下小结，用面板问“先拓展本节、进入下一节，还是做两道综合题”；拓展最多 2 块，讲完再要拓展会告知本节知识点已讲完。
+8. 下次会话：`learn_status` 自动带出进度、上次卡点和错题。
 
 ## 开发
 
 ```bash
 cd E:/dsh-pugs-cj/dsh-learning-coach
-node --test --test-isolation=none test/store.test.mjs test/verify.test.mjs test/tools.test.mjs test/skill.test.mjs
+node --test --test-isolation=none test/store.test.mjs test/verify.test.mjs test/tools.test.mjs test/skill.test.mjs test/config.test.mjs
 ```
 
-无构建步骤，`lib/` 直接是 ESM 源码。测试覆盖计划规范化/原子写/revision 保护/状态重开、学习点与拓展上限、命令白名单/超时/输出截断、自测门禁、工具层完成门槛与日志，以及技能文本约束（规划面板、禁用任务清单、无 emoji）。
+无构建步骤，`lib/` 直接是 ESM 源码。测试覆盖计划规范化/原子写/revision 保护/状态重开、学习点与拓展上限、命令白名单/超时/输出截断、自测门禁、工具层完成门槛与日志、数据目录默认值/`~` 展开，以及技能文本约束（通用科目、两条验收路径、规划面板、禁用任务清单、无 emoji）。
 
 ## 已知限制
 
 - 单用户、本地文件；并发写不同科目没问题，同一科目由进程内锁串行化，跨进程不锁。
+- 非编程科目的验收是主观判断：教练按 `rubric.md` 对照，可能有偏差；把评分点写具体、evidence 写具体，能减少争议。
+- 数据目录默认是 `~/study/learning`；从 0.3 升级且旧数据在 `D:/study/learning` 时，按“配置”一节把 `dataDir` 指过去，否则会看不到旧进度。
 - 规划面板复用 DSH 的 `ask_user_question`；当前预设没有这个工具时，教练退回“编号选项 + 自定义回复”的文字提问。
 - 学习会话不再生成 DSH 任务清单；旧会话里已经出现的任务卡属于历史消息，不会自动消失，新会话不会再有。
 - `learn_verify` 每次都会让 revision +1（因为写了 `lastVerify`）；自动补跑自测时会再 +1；改计划前重新 `learn_status`。

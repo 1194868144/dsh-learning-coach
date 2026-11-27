@@ -1,7 +1,7 @@
 {
   "name": "dsh-learning-coach",
-  "version": "0.3.0",
-  "description": "Plan-driven learning coach for DSH: per-subject plans, runnable acceptance checks, and mistake tracking.",
+  "version": "0.4.0",
+  "description": "General learning coach for DSH: per-subject plans with runnable checks for programming subjects and oral evidence for non-programming subjects.",
   "type": "module",
   "main": "./lib/index.js",
   "exports": {
@@ -23,7 +23,7 @@
     "node": ">=22.19.0"
   },
   "scripts": {
-    "test": "node --test --test-isolation=none test/store.test.mjs test/verify.test.mjs test/tools.test.mjs test/skill.test.mjs"
+    "test": "node --test --test-isolation=none test/store.test.mjs test/verify.test.mjs test/tools.test.mjs test/skill.test.mjs test/config.test.mjs"
   },
   "dsh": {
     "bundle": {

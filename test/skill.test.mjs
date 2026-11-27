@@ -11,6 +11,23 @@ test('planning questions use the ask_user_question panel with custom replies', (
   assert.match(skill, /id:"goal"/)
 })
 
+test('coach covers both programming and non-programming subjects', () => {
+  assert.match(skill, /编程和非编程/)
+  assert.match(skill, /非编程科目/)
+  assert.match(skill, /口头验收/)
+  assert.match(skill, /evidence/)
+  assert.match(skill, /rubric\.md/)
+  assert.match(skill, /非编程小节不写 `acceptance`/)
+  assert.doesNotMatch(skill, /你的角色是编程学习教练/)
+})
+
+test('programming acceptance is chosen by technology stack', () => {
+  assert.match(skill, /按技术栈选命令/)
+  for (const command of ['node check\\.mjs', 'pytest', 'mvn test', 'go test', 'cargo test', 'dotnet test', 'make test']) {
+    assert.match(skill, new RegExp(command))
+  }
+})
+
 test('coaching never creates a DSH todo list', () => {
   assert.match(skill, /不要调用 `todo_write`/)
   assert.match(skill, /不建任务清单/)

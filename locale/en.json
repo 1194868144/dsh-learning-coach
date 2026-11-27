@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Learning coach",
-    "description": "Plan-driven learning per subject (4-8 points per lesson): a step-by-step coach, self-verified acceptance checks, a mandatory pause before the next lesson, optional extensions, and mistake tracking stored as plain files."
+    "description": "General learning coach per subject (4-8 points per lesson): runnable acceptance checks for programming subjects, explanation plus exercises and oral evidence for non-programming subjects, a mandatory pause before the next lesson, optional extensions, and mistake tracking stored as plain files."
   }
 }

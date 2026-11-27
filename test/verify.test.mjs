@@ -39,6 +39,9 @@ test('commandAllowed accepts whitelisted runners and subcommands', () => {
   assert.equal(commandAllowed('"C:\\Program Files\\nodejs\\node.exe" check.mjs').ok, true)
   assert.equal(commandAllowed('node -e "console.log(\'; not a chain\')"').ok, true)
   assert.equal(DEFAULT_ALLOW.includes('node'), true)
+  for (const runner of ['gcc', 'g++', 'make', 'ruby', 'php', 'cargo', 'dotnet']) {
+    assert.equal(commandAllowed(`${runner} check`).ok, true, runner)
+  }
 })
 
 test('commandAllowed rejects chains, redirection, substitution, and unknown runners', () => {

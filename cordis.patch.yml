@@ -2,9 +2,13 @@
 #
 # One Loader row registers seven `learn_*` tools and the `learning-coach` skill.
 # It only inserts itself; it overrides nothing in the shipped composition.
+#
+# dataDir is intentionally not set here: the plugin defaults to
+# `~/study/learning` (on Windows `C:\Users\<you>\study\learning`). To use a
+# different directory, set it in YOUR PROFILE's cordis.patch.yml, not in this
+# file, so reinstalling or upgrading the bundle cannot overwrite your data path.
+# See README.md > 配置.
 - insert:
     - id: learning-coach
       name: dsh-learning-coach
-      config:
-        # Subject folders live directly below this directory.
-        dataDir: D:/study/learning
+      config: {}
