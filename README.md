@@ -29,6 +29,18 @@
 
 要求 DSH 0.2.x、Node.js ≥ 22.19。
 
+### 从 npm 安装（推荐）
+
+在 DSH 会话里让 agent 执行：
+
+```text
+plugin_manager install_bundle target="dsh-learning-coach@0.5.0"
+```
+
+npm 包页：https://www.npmjs.com/package/dsh-learning-coach
+
+### 从源码安装
+
 从 GitHub 克隆：
 
 ```bash
