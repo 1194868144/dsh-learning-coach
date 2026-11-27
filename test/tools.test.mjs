@@ -383,7 +383,8 @@ test('lesson_progress tracks points and caps extensions at two', async (t) => {
     points: [1, 2],
   })
   assert.match(partial, /学习点 2\/4 已讲/)
-  assert.match(partial, /下一个要讲的点：3\. 事件绑定/)
+  assert.match(partial, /下一个点（等用户选“继续下一个点”后再讲）：3\. 事件绑定/)
+  assert.match(partial, /现在停：发一张节奏卡/)
 
   const afterStatus = await h.text('learn_status', { subject: 'vue' })
   assert.match(afterStatus, /学习点：2\/4 已讲/)

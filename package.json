@@ -1,6 +1,6 @@
 {
   "name": "dsh-learning-coach",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "General learning coach for DSH: per-subject plans with runnable checks for programming subjects and oral evidence for non-programming subjects.",
   "type": "module",
   "main": "./lib/index.js",

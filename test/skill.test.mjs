@@ -21,6 +21,21 @@ test('practice and oral checks use single, multi, and custom-answer cards', () =
   assert.match(skill, /有 `ask_user_question`，却把小练习或口头验收写成/)
 })
 
+test('coach hard-stops after every point and makes pausing a first-class choice', () => {
+  assert.match(skill, /每个点后的呼吸点/)
+  assert.match(skill, /一条 assistant 消息只推进一个点/)
+  assert.match(skill, /开场卡发完停下/)
+  assert.match(skill, /还是先停/)
+  assert.match(skill, /pace-<lessonId>-p<n>/)
+  assert.match(skill, /继续下一个点/)
+  assert.match(skill, /进入整节练习/)
+  assert.match(skill, /这个点再讲透一点/)
+  assert.match(skill, /先停，今天到这/)
+  assert.match(skill, /暂停与收尾/)
+  assert.match(skill, /不要求理由/)
+  assert.match(skill, /节奏卡只当摆设/)
+})
+
 test('coach covers both programming and non-programming subjects', () => {
   assert.match(skill, /编程和非编程/)
   assert.match(skill, /非编程科目/)
