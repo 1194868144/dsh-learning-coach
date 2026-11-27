@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import test from 'node:test'
+
+const skill = await readFile(new URL('../skills/learning-coach.md', import.meta.url), 'utf8')
+
+test('planning questions use the ask_user_question panel with custom replies', () => {
+  assert.match(skill, /ask_user_question/)
+  assert.match(skill, /自定义回复/)
+  assert.match(skill, /multi_select/)
+  assert.match(skill, /id:"goal"/)
+})
+
+test('coaching never creates a DSH todo list', () => {
+  assert.match(skill, /不要调用 `todo_write`/)
+  assert.match(skill, /不建任务清单/)
+})
+
+test('skill uses no emoji or decorative markers', () => {
+  const found = skill.match(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}]/gu)
+  assert.equal(found, null, `found: ${found?.join(' ')}`)
+})

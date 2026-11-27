@@ -1,0 +1,533 @@
+import assert from 'node:assert/strict'
+import { promises as fs } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+
+import { apply } from '../lib/index.js'
+import { planPath, readLogTail, readPlan } from '../lib/store.js'
+
+async function harness(t) {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lc-tools-'))
+  t.after(() => fs.rm(dataDir, { recursive: true, force: true }))
+  const tools = new Map()
+  const skills = new Map()
+  const ctx = {
+    tools: { register: (definition) => tools.set(definition.name, definition) },
+    skills: { register: (definition) => skills.set(definition.name, definition) },
+    logger: { warn: () => {} },
+  }
+  apply(ctx, { dataDir })
+  return {
+    dataDir,
+    tools,
+    skills,
+    async call(name, args = {}) {
+      const tool = tools.get(name)
+      assert.ok(tool, `missing tool ${name}`)
+      return tool.execute(args, {})
+    },
+    async text(name, args = {}) {
+      return (await this.call(name, args)).text
+    },
+  }
+}
+
+function planInput() {
+  return {
+    title: 'Vue basics',
+    goal: {
+      summary: 'Build a small Vue page',
+      level: 'Java developer',
+      timeBudget: '1h/day',
+      success: ['explain reactivity', 'write a component'],
+    },
+    stages: [
+      {
+        id: 's1',
+        title: 'Foundations',
+        lessons: [
+          {
+            id: 'l1',
+            title: 'First component',
+            outline: 'Write a counter.',
+            points: ['模板语法', 'ref 与响应式', '事件绑定', '组件拆分'],
+            sources: ['https://vuejs.org/guide/'],
+            acceptance: {
+              command: 'node check.mjs',
+              cwd: 'exercises/l1',
+              selfTest: { command: 'node selftest.mjs' },
+            },
+          },
+          {
+            id: 'l2',
+            title: 'Explain it',
+            outline: 'Talk through reactivity.',
+            points: ['响应式原理', '依赖收集', '副作用', '与 React 的差异'],
+          },
+        ],
+      },
+    ],
+  }
+}
+
+/** Write the lesson's check.mjs, plus a selftest.mjs that exits with `selfTestExit`. */
+async function writeExercise(h, lessonId, checkSource, selfTestExit = 0) {
+  const dir = path.join(h.dataDir, 'vue', 'exercises', lessonId)
+  await fs.mkdir(dir, { recursive: true })
+  await fs.writeFile(path.join(dir, 'check.mjs'), checkSource, 'utf8')
+  await fs.writeFile(
+    path.join(dir, 'selftest.mjs'),
+    `console.log("selftest ran")\nprocess.exit(${selfTestExit})\n`,
+    'utf8',
+  )
+  return dir
+}
+
+test('apply registers all tools and the coach skill', async (t) => {
+  const h = await harness(t)
+  assert.deepEqual([...h.tools.keys()].sort(), [
+    'learn_complete_lesson',
+    'learn_lesson_progress',
+    'learn_note',
+    'learn_plan_set',
+    'learn_self_test',
+    'learn_status',
+    'learn_verify',
+  ])
+  assert.equal(h.skills.get('learning-coach').name, 'learning-coach')
+  assert.match(h.skills.get('learning-coach').content, /学习教练/)
+})
+
+test('status guides an empty directory and then lists the subject', async (t) => {
+  const h = await harness(t)
+  const empty = await h.text('learn_status')
+  assert.match(empty, /还没有任何科目计划/)
+  assert.match(empty, /想学什么/)
+
+  await h.call('learn_plan_set', { subject: 'vue', plan: planInput() })
+  const overview = await h.text('learn_status')
+  assert.match(overview, /vue — Vue basics/)
+  assert.match(overview, /0\/2 完成/)
+
+  const detail = await h.text('learn_status', { subject: 'vue' })
+  assert.match(detail, /revision：1/)
+  assert.match(detail, /当前小节/)
+  assert.match(detail, /`l1` First component/)
+  assert.match(detail, /验收命令：`node check\.mjs`/)
+  assert.match(detail, /学习点：0\/4 已讲/)
+  assert.match(detail, /4\. 组件拆分/)
+  assert.match(detail, /自测：未运行或已失效/)
+  assert.match(detail, /下一节（仅预览.*）：`l2` Explain it/)
+})
+
+test('plan_set guards revision and reports reopened lessons', async (t) => {
+  const h = await harness(t)
+  await h.call('learn_plan_set', { subject: 'vue', plan: planInput() })
+
+  await assert.rejects(
+    () => h.call('learn_plan_set', { subject: 'vue', plan: planInput() }),
+    /已有计划.*expectedRevision/,
+  )
+  await assert.rejects(
+    () => h.call('learn_plan_set', { subject: 'vue', expectedRevision: 99, plan: planInput() }),
+    /revision 不匹配/,
+  )
+  await assert.rejects(
+    () => h.call('learn_plan_set', { subject: 'vue', expectedRevision: 1, plan: { ...planInput(), title: '' } }),
+    /plan\.title/,
+  )
+
+  const edited = planInput()
+  edited.stages[0].lessons[0].title = 'First component, renamed'
+  const result = await h.text('learn_plan_set', {
+    subject: 'vue',
+    expectedRevision: 1,
+    plan: edited,
+  })
+  assert.match(result, /revision 2/)
+  assert.match(result, /已重开的小节：l1/)
+
+  const plan = await readPlan(h.dataDir, 'vue')
+  assert.equal(plan.stages[0].lessons[0].status, 'todo')
+})
+
+test('plan_set rejects traversal, bad subjects, and absolute acceptance dirs', async (t) => {
+  const h = await harness(t)
+  await assert.rejects(
+    () => h.call('learn_plan_set', { subject: '../vue', plan: planInput() }),
+    /subject/,
+  )
+
+  const absolute = planInput()
+  absolute.stages[0].lessons[0].acceptance.cwd = 'D:/tmp'
+  await assert.rejects(
+    () => h.call('learn_plan_set', { subject: 'vue', plan: absolute }),
+    /相对科目目录/,
+  )
+
+  const escaping = planInput()
+  escaping.stages[0].lessons[0].acceptance.cwd = '../outside'
+  await assert.rejects(
+    () => h.call('learn_plan_set', { subject: 'vue', plan: escaping }),
+    /不能包含/,
+  )
+})
+
+test('verify rejects missing directories, missing acceptance, and unsafe commands', async (t) => {
+  const h = await harness(t)
+  await h.call('learn_plan_set', { subject: 'vue', plan: planInput() })
+
+  await assert.rejects(
+    () => h.call('learn_verify', { subject: 'vue', lessonId: 'l1' }),
+    /验收目录不存在/,
+  )
+
+  await assert.rejects(
+    () => h.call('learn_verify', { subject: 'vue', lessonId: 'l2' }),
+    /没有自动验收命令/,
+  )
+
+  // The self-test gate auto-runs before the acceptance command but after the
+  // directory check, so create the dir and a passing selftest.mjs only.
+  const dir = path.join(h.dataDir, 'vue', 'exercises', 'l1')
+  await fs.mkdir(dir, { recursive: true })
+  await fs.writeFile(path.join(dir, 'selftest.mjs'), 'process.exit(0)\n', 'utf8')
+
+  const unsafe = planInput()
+  unsafe.stages[0].lessons[0].acceptance.command = 'node check.mjs && rm -rf x'
+  await assert.rejects(
+    () => h.call('learn_plan_set', { subject: 'vue', expectedRevision: 1, plan: unsafe }),
+    /不合法|验收命令被拒绝/,
+  )
+
+  // Defense in depth: a hand-edited plan must not get past learn_verify either.
+  const stored = JSON.parse(await fs.readFile(planPath(h.dataDir, 'vue'), 'utf8'))
+  stored.stages[0].lessons[0].acceptance.command = 'node check.mjs && rm -rf x'
+  await fs.writeFile(planPath(h.dataDir, 'vue'), JSON.stringify(stored), 'utf8')
+  await assert.rejects(
+    () => h.call('learn_verify', { subject: 'vue', lessonId: 'l1' }),
+    /验收命令被拒绝/,
+  )
+})
+
+test('a failed verify blocks completion; a passing one unlocks it', async (t) => {
+  const h = await harness(t)
+  await h.call('learn_plan_set', { subject: 'vue', plan: planInput() })
+  const exercise = await writeExercise(h, 'l1', 'process.exit(1)\n')
+
+  const failed = await h.text('learn_verify', { subject: 'vue' })
+  assert.match(failed, /验收未通过/)
+  assert.match(failed, /自动跑过自测：通过/)
+  await assert.rejects(
+    () => h.call('learn_complete_lesson', { subject: 'vue' }),
+    /还没通过验收/,
+  )
+
+  await fs.writeFile(
+    path.join(exercise, 'check.mjs'),
+    'console.log("counter works")\n',
+    'utf8',
+  )
+  const passed = await h.text('learn_verify', { subject: 'vue' })
+  assert.match(passed, /验收通过/)
+  assert.match(passed, /counter works/)
+
+  const completed = await h.text('learn_complete_lesson', { subject: 'vue' })
+  assert.match(completed, /已完成：`l1`/)
+  assert.match(completed, /1\/2 完成/)
+  assert.match(completed, /下一节（仅预览）：`l2`/)
+  assert.match(completed, /现在必须停下/)
+
+  const plan = await readPlan(h.dataDir, 'vue')
+  assert.equal(plan.stages[0].lessons[0].status, 'done')
+  assert.equal(plan.stages[0].lessons[0].lastVerify.pass, true)
+
+  await assert.rejects(
+    () => h.call('learn_complete_lesson', { subject: 'vue', lessonId: 'l1' }),
+    /不是 todo/,
+  )
+})
+
+test('editing a verified lesson invalidates its verification', async (t) => {
+  const h = await harness(t)
+  await h.call('learn_plan_set', { subject: 'vue', plan: planInput() })
+  await writeExercise(h, 'l1', '\n')
+
+  await h.call('learn_verify', { subject: 'vue' })
+  const current = await readPlan(h.dataDir, 'vue')
+
+  const edited = planInput()
+  edited.stages[0].lessons[0].outline = 'A different exercise.'
+  const result = await h.text('learn_plan_set', {
+    subject: 'vue',
+    expectedRevision: current.revision,
+    plan: edited,
+  })
+  assert.match(result, /已重开的小节：l1/)
+
+  await assert.rejects(
+    () => h.call('learn_complete_lesson', { subject: 'vue' }),
+    /还没通过验收/,
+  )
+})
+
+test('lessons without acceptance require evidence', async (t) => {
+  const h = await harness(t)
+  const onlyTalk = planInput()
+  onlyTalk.stages[0].lessons = [onlyTalk.stages[0].lessons[1]]
+  await h.call('learn_plan_set', { subject: 'vue', plan: onlyTalk })
+
+  await assert.rejects(
+    () => h.call('learn_complete_lesson', { subject: 'vue', lessonId: 'l2' }),
+    /evidence/,
+  )
+  const done = await h.text('learn_complete_lesson', {
+    subject: 'vue',
+    lessonId: 'l2',
+    evidence: '能用自己的话解释 ref 和 reactive 的区别',
+  })
+  assert.match(done, /已完成：`l2`/)
+  assert.match(done, /整个计划已完成/)
+  // Completing without recording the points is allowed, but must warn.
+  assert.match(done, /还有 4 个学习点没标记为已讲/)
+})
+
+test('plan_set enforces 4-8 points per lesson and a self-test per acceptance', async (t) => {
+  const h = await harness(t)
+
+  const tooFew = planInput()
+  tooFew.stages[0].lessons[0].points = ['只有一个点', '两个点', '三个点']
+  await assert.rejects(
+    () => h.call('learn_plan_set', { subject: 'vue', plan: tooFew }),
+    /4-8 个学习点/,
+  )
+
+  const tooMany = planInput()
+  tooMany.stages[0].lessons[0].points = ['1', '2', '3', '4', '5', '6', '7', '8', '9']
+  await assert.rejects(
+    () => h.call('learn_plan_set', { subject: 'vue', plan: tooMany }),
+    /4-8 个学习点/,
+  )
+
+  const noPoints = planInput()
+  delete noPoints.stages[0].lessons[0].points
+  await assert.rejects(
+    () => h.call('learn_plan_set', { subject: 'vue', plan: noPoints }),
+    /points/,
+  )
+
+  const noSelfTest = planInput()
+  delete noSelfTest.stages[0].lessons[0].acceptance.selfTest
+  await assert.rejects(
+    () => h.call('learn_plan_set', { subject: 'vue', plan: noSelfTest }),
+    /selfTest/,
+  )
+})
+
+test('legacy scripted lessons stay editable but cannot be verified without a self-test', async (t) => {
+  const h = await harness(t)
+  await h.call('learn_plan_set', { subject: 'vue', plan: planInput() })
+
+  // Rewrite plan.json the way a v0.1 plan looks: scripted check, no self-test.
+  const file = planPath(h.dataDir, 'vue')
+  const plan = JSON.parse(await fs.readFile(file, 'utf8'))
+  delete plan.stages[0].lessons[0].points
+  delete plan.stages[0].lessons[0].acceptance.selfTest
+  await fs.writeFile(file, JSON.stringify(plan, null, 2), 'utf8')
+
+  const legacy = {
+    title: plan.title,
+    goal: plan.goal,
+    stages: plan.stages.map((stage) => ({
+      id: stage.id,
+      title: stage.title,
+      lessons: stage.lessons.map(({ status, lastVerify, lastSelfTest, progress, ...lesson }) => lesson),
+    })),
+  }
+  const saved = await h.text('learn_plan_set', { subject: 'vue', plan: legacy, expectedRevision: plan.revision })
+  assert.match(saved, /计划已保存/)
+
+  await assert.rejects(() => h.call('learn_verify', { subject: 'vue' }), /selfTest/)
+
+  // Touching that lesson (adding points) demands a self-test from now on.
+  const edited = {
+    ...legacy,
+    stages: [
+      {
+        ...legacy.stages[0],
+        lessons: [
+          {
+            ...legacy.stages[0].lessons[0],
+            points: ['模板语法', 'ref 与响应式', '事件绑定', '组件拆分'],
+          },
+          legacy.stages[0].lessons[1],
+        ],
+      },
+    ],
+  }
+  const latest = (await readPlan(h.dataDir, 'vue')).revision
+  await assert.rejects(
+    () => h.call('learn_plan_set', { subject: 'vue', plan: edited, expectedRevision: latest }),
+    /selfTest/,
+  )
+})
+
+test('lesson_progress tracks points and caps extensions at two', async (t) => {
+  const h = await harness(t)
+  await h.call('learn_plan_set', { subject: 'vue', plan: planInput() })
+
+  const partial = await h.text('learn_lesson_progress', {
+    subject: 'vue',
+    action: 'teach',
+    points: [1, 2],
+  })
+  assert.match(partial, /学习点 2\/4 已讲/)
+  assert.match(partial, /下一个要讲的点：3\. 事件绑定/)
+
+  const afterStatus = await h.text('learn_status', { subject: 'vue' })
+  assert.match(afterStatus, /学习点：2\/4 已讲/)
+  assert.match(afterStatus, /\[x\] 1\. 模板语法/)
+
+  await assert.rejects(
+    () => h.call('learn_lesson_progress', {
+      subject: 'vue',
+      action: 'extend',
+      title: '提前拓展',
+    }),
+    /先讲完核心点/,
+  )
+
+  const rest = await h.text('learn_lesson_progress', {
+    subject: 'vue',
+    action: 'teach',
+    points: [3, 4],
+  })
+  assert.match(rest, /学习点 4\/4 已讲/)
+  assert.match(rest, /知识点已经讲完/)
+
+  await h.call('learn_lesson_progress', { subject: 'vue', action: 'extend', title: '组合式 API 与选项式 API 对比' })
+  await h.call('learn_lesson_progress', { subject: 'vue', action: 'extend', title: '响应式原理浅析' })
+  await assert.rejects(
+    () => h.call('learn_lesson_progress', { subject: 'vue', action: 'extend', title: '再来一条' }),
+    /先讲完核心点|上限/,
+  )
+
+  await assert.rejects(
+    () => h.call('learn_lesson_progress', { subject: 'vue', action: 'teach', points: [9] }),
+    /超出范围/,
+  )
+  await assert.rejects(
+    () => h.call('learn_lesson_progress', { subject: 'vue', action: 'teach', points: [] }),
+    /需要 points/,
+  )
+})
+
+test('a broken check script never judges the learner: self-test gates verify', async (t) => {
+  const h = await harness(t)
+  await h.call('learn_plan_set', { subject: 'vue', plan: planInput() })
+  const dir = await writeExercise(h, 'l1', 'process.exit(1)\n', 1)
+
+  const aborted = await h.text('learn_verify', { subject: 'vue' })
+  assert.match(aborted, /验收中止/)
+  assert.match(aborted, /自测未通过/)
+  assert.match(aborted, /与你的代码无关/)
+  assert.match(aborted, /selftest ran/)
+  assert.doesNotMatch(aborted, /验收未通过/)
+
+  const planAfterAbort = await readPlan(h.dataDir, 'vue')
+  assert.equal(planAfterAbort.stages[0].lessons[0].lastVerify, undefined)
+  assert.equal(planAfterAbort.stages[0].lessons[0].lastSelfTest.pass, false)
+
+  // Fix the script; the explicit self-test tool reruns and now passes.
+  await fs.writeFile(path.join(dir, 'selftest.mjs'), 'console.log("selftest ran")\nprocess.exit(0)\n', 'utf8')
+  const retried = await h.text('learn_self_test', { subject: 'vue' })
+  assert.match(retried, /自测通过/)
+  assert.match(retried, /learn_verify/)
+
+  // Now the learner's code is judged — and the fresh self-test is reused.
+  await fs.writeFile(path.join(dir, 'check.mjs'), 'console.log("learner ok")\n', 'utf8')
+  const ok = await h.text('learn_verify', { subject: 'vue' })
+  assert.match(ok, /验收通过/)
+  assert.doesNotMatch(ok, /自动跑过自测/)
+})
+
+test('status marks the next lesson as preview only', async (t) => {
+  const h = await harness(t)
+  await h.call('learn_plan_set', { subject: 'vue', plan: planInput() })
+  const detail = await h.text('learn_status', { subject: 'vue' })
+  assert.match(detail, /下一节（仅预览，本节收尾并征得用户同意后才开始）：`l2`/)
+})
+
+test('skipping requires a reason and advances the plan', async (t) => {
+  const h = await harness(t)
+  await h.call('learn_plan_set', { subject: 'vue', plan: planInput() })
+
+  await assert.rejects(
+    () => h.call('learn_complete_lesson', { subject: 'vue', lessonId: 'l1', skipped: true }),
+    /reason/,
+  )
+  const skipped = await h.text('learn_complete_lesson', {
+    subject: 'vue',
+    lessonId: 'l1',
+    skipped: true,
+    reason: '已经会写组件了',
+  })
+  assert.match(skipped, /已跳过：`l1`/)
+  const plan = await readPlan(h.dataDir, 'vue')
+  assert.equal(plan.stages[0].lessons[0].status, 'skipped')
+})
+
+test('notes append to the log and validate kind and lesson', async (t) => {
+  const h = await harness(t)
+  await h.call('learn_plan_set', { subject: 'vue', plan: planInput() })
+
+  const result = await h.text('learn_note', {
+    subject: 'vue',
+    lessonId: 'l1',
+    kind: 'mistake',
+    text: '在模板里写了 count.value',
+  })
+  assert.match(result, /已记录错题：vue \/ l1/)
+
+  const log = await readLogTail(h.dataDir, 'vue', 10)
+  assert.equal(log.at(-1).kind, 'mistake')
+  assert.equal(log.at(-1).lessonId, 'l1')
+
+  await assert.rejects(
+    () => h.call('learn_note', { subject: 'vue', kind: 'wrong', text: 'x' }),
+    /kind/,
+  )
+  await assert.rejects(
+    () => h.call('learn_note', { subject: 'vue', kind: 'note', text: '  ' }),
+    /text/,
+  )
+  await assert.rejects(
+    () => h.call('learn_note', { subject: 'vue', lessonId: 'nope', kind: 'note', text: 'x' }),
+    /没有小节/,
+  )
+})
+
+test('verify and complete refuse unknown subjects', async (t) => {
+  const h = await harness(t)
+  assert.equal(await fs.stat(path.join(h.dataDir, 'vue')).then(() => true).catch(() => false), false)
+
+  await assert.rejects(
+    () => h.call('learn_verify', { subject: 'vue' }),
+    /还没有计划/,
+  )
+  await assert.rejects(
+    () => h.call('learn_complete_lesson', { subject: 'vue' }),
+    /还没有计划/,
+  )
+  await assert.rejects(
+    () => h.call('learn_note', { subject: 'vue', kind: 'note', text: 'x' }),
+    /还没有计划/,
+  )
+  await assert.rejects(
+    () => h.call('learn_plan_set', { subject: 'vue', expectedRevision: 2, plan: planInput() }),
+    /还没有计划/,
+  )
+  assert.equal(await readPlan(h.dataDir, 'vue'), null)
+  assert.equal(await fs.stat(planPath(h.dataDir, 'vue')).then(() => true).catch(() => false), false)
+})

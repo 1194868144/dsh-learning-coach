@@ -1,0 +1,10 @@
+# dsh-learning-coach bundle patch.
+#
+# One Loader row registers seven `learn_*` tools and the `learning-coach` skill.
+# It only inserts itself; it overrides nothing in the shipped composition.
+- insert:
+    - id: learning-coach
+      name: dsh-learning-coach
+      config:
+        # Subject folders live directly below this directory.
+        dataDir: D:/study/learning

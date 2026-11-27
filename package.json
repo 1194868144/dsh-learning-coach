@@ -1,0 +1,51 @@
+{
+  "name": "dsh-learning-coach",
+  "version": "0.3.0",
+  "description": "Plan-driven learning coach for DSH: per-subject plans, runnable acceptance checks, and mistake tracking.",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "skills",
+    "locale",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE",
+    "icon.svg"
+  ],
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "test": "node --test --test-isolation=none test/store.test.mjs test/verify.test.mjs test/tools.test.mjs test/skill.test.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "icon": "./icon.svg",
+  "keywords": [
+    "deepseek",
+    "dsh",
+    "dsh-plugin",
+    "learning",
+    "education",
+    "cordis"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/1194868144/dsh-learning-coach.git"
+  },
+  "homepage": "https://github.com/1194868144/dsh-learning-coach",
+  "bugs": {
+    "url": "https://github.com/1194868144/dsh-learning-coach/issues"
+  }
+}
