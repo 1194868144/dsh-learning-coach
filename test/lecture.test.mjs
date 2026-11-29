@@ -7,21 +7,28 @@ import test from 'node:test'
 import {
   DEFAULT_VOICE,
   LECTURE_ROUTE,
+  PROGRESS_ROUTE,
+  TTS_AUDIO_FORMAT,
   TTS_CONFIG_ROUTE,
   TTS_MODEL,
   XIAOMI_BASE_URL,
   XIAOMI_TOKEN_BASE_URL,
+  clearLectureProgress,
   createLectureHandler,
+  createLectureProgressHandler,
   createTtsConfigHandler,
   lecturePath,
+  lectureProgressPath,
   normalizeLecture,
   publicTtsConfig,
   readLecture,
+  readLectureProgress,
   readTtsConfig,
   resolveTtsBaseURL,
   saveLecture,
   saveTtsConfig,
   synthesizeSpeech,
+  writeLectureProgress,
 } from '../lib/lecture.js'
 import { normalizePlan, savePlan } from '../lib/store.js'
 
@@ -155,7 +162,7 @@ test('TTS config stores the key locally and only exposes a mask boolean', async 
   const { dataDir } = await fixture(t)
   const empty = await readTtsConfig(dataDir)
   assert.equal(empty.apiKey, '')
-  assert.equal(empty.voice, DEFAULT_VOICE)
+  assert.equal(empty.voice, '')
 
   await saveTtsConfig(dataDir, { apiKey: 'sk-local-secret', voice: '茉莉' })
   const stored = await readTtsConfig(dataDir)
@@ -166,8 +173,14 @@ test('TTS config stores the key locally and only exposes a mask boolean', async 
   assert.equal(publicConfig.hasKey, true)
   assert.equal(publicConfig.configured, true)
   assert.equal('apiKey' in publicConfig, false)
+  assert.equal('voices' in publicConfig, false)
+  assert.equal(publicConfig.defaultVoice, DEFAULT_VOICE)
+  assert.equal(publicConfig.audioFormat, TTS_AUDIO_FORMAT)
   assert.equal(JSON.stringify(publicConfig).includes('sk-local-secret'), false)
   assert.equal(publicConfig.resolvedBaseURL, XIAOMI_BASE_URL)
+
+  await saveTtsConfig(dataDir, { voice: '' })
+  assert.equal((await readTtsConfig(dataDir)).voice, '')
 
   const stat = await fs.stat(path.join(dataDir, '.tts-config.json'))
   assert.equal(stat.isFile(), true)
@@ -189,11 +202,12 @@ test('synthesizes Xiaomi chat-completions audio and caches identical text', asyn
     calls += 1
     assert.equal(url, `${XIAOMI_BASE_URL}/chat/completions`)
     assert.equal(init.method, 'POST')
+    assert.equal(init.headers['api-key'], 'sk-test')
     assert.equal(init.headers.authorization, 'Bearer sk-test')
     const body = JSON.parse(init.body)
     assert.equal(body.model, TTS_MODEL)
     assert.equal(body.audio.voice, '冰糖')
-    assert.equal(body.audio.format, 'mp3')
+    assert.equal(body.audio.format, TTS_AUDIO_FORMAT)
     assert.equal(body.stream, false)
     assert.equal(body.messages.at(-1).role, 'assistant')
     assert.equal(body.messages.at(-1).content, '第一页的讲稿。')
@@ -204,6 +218,7 @@ test('synthesizes Xiaomi chat-completions audio and caches identical text', asyn
   assert.equal(first.cached, false)
   assert.equal(first.audio.length, 128)
   assert.equal(first.voice, '冰糖')
+  assert.equal(first.format, TTS_AUDIO_FORMAT)
 
   const second = await synthesizeSpeech({ dataDir }, { text: '第一页的讲稿。' }, { fetchImpl })
   assert.equal(second.cached, true)
@@ -258,5 +273,68 @@ test('lecture and TTS config routes expose only the intended methods and data', 
   assert.equal(initial.status, 200)
   assert.equal(initial.json().hasKey, false)
   assert.equal(initial.json().model, TTS_MODEL)
-  assert.equal(initial.json().voices.length >= 8, true)
+  assert.equal(initial.json().defaultVoice, DEFAULT_VOICE)
+  assert.equal(initial.json().audioFormat, TTS_AUDIO_FORMAT)
+  assert.equal('voices' in initial.json(), false)
+})
+
+test('uses mimo_default when no voice override is configured', async (t) => {
+  const { dataDir } = await fixture(t)
+  await saveTtsConfig(dataDir, { apiKey: 'sk-default' })
+  let body = null
+  const fetchImpl = async (url, init) => {
+    body = JSON.parse(init.body)
+    return fakeResponse({ choices: [{ message: { audio: { data: Buffer.alloc(96, 1).toString('base64') } } }] })
+  }
+  const result = await synthesizeSpeech({ dataDir }, { text: '默认音色。' }, { cache: false, fetchImpl })
+  assert.equal(result.voice, DEFAULT_VOICE)
+  assert.equal(body.audio.voice, DEFAULT_VOICE)
+  assert.equal(body.audio.format, 'wav')
+})
+
+test('tracks lecture generation progress and exposes it over the route', async (t) => {
+  const { dataDir } = await fixture(t)
+  const started = await writeLectureProgress(dataDir, {
+    subject: 'vue',
+    lessonId: 'l1',
+    phase: 'planning',
+    message: '正在拆解学习点',
+  })
+  assert.equal(started.phase, 'planning')
+  assert.equal(started.done, 0)
+  assert.equal(started.total, 0)
+  assert.match(lectureProgressPath(dataDir, 'vue', 'l1'), /\.lecture-progress\.json$/)
+
+  const writing = await writeLectureProgress(dataDir, {
+    subject: 'vue',
+    lessonId: 'l1',
+    phase: 'writing',
+    done: 2,
+    total: 5,
+    message: '正在写第 2 页',
+  })
+  assert.equal(writing.startedAt, started.startedAt)
+  assert.equal(writing.done, 2)
+  assert.equal((await readLectureProgress(dataDir, 'vue', 'l1')).message, '正在写第 2 页')
+
+  const handler = createLectureProgressHandler({ dataDir })
+  const found = response()
+  await handler(request('GET', `${PROGRESS_ROUTE}?subject=vue&lesson=l1`), found)
+  assert.equal(found.status, 200)
+  assert.equal(found.json().progress.phase, 'writing')
+
+  const wrongMethod = response()
+  await handler(request('POST', `${PROGRESS_ROUTE}?subject=vue&lesson=l1`), wrongMethod)
+  assert.equal(wrongMethod.status, 405)
+
+  const cleared = response()
+  await handler(request('DELETE', `${PROGRESS_ROUTE}?subject=vue&lesson=l1`), cleared)
+  assert.equal(cleared.status, 200)
+  assert.equal(await readLectureProgress(dataDir, 'vue', 'l1'), null)
+  await clearLectureProgress(dataDir, 'vue', 'l1')
+
+  await assert.rejects(
+    () => writeLectureProgress(dataDir, { subject: 'vue', lessonId: 'l1', phase: 'nope' }),
+    /phase 不正确/,
+  )
 })

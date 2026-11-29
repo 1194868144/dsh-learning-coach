@@ -23,10 +23,10 @@
 - **教练技能**：内置 `learning-coach` 技能，规定开场、定目标、讲解、提示分级、卡住拆节等流程。
 - **只读学习面板**：侧边栏“学习面板”入口，一屏看总进度、当前小节与学习点、学习路线和最近记录；只读展示，不直接改计划或日志。
 - **面板与教练分工**：面板负责“看清到哪了、下一步学什么”，改学习状态仍然在对话里走教练的教学与验收流程。
-- **AI 发声讲义**：把一节做成可播放的分镜，一页一个学习点；屏幕上放短讲义，耳机里听小米 MiMo TTS 的讲解。画布式分镜、8 个预置音色、字幕与进度、上一页/下一步；音频播完默认停住，不会自动翻页。
+- **AI 发声讲义**：把一节做成可播放的分镜，一页一个学习点；屏幕上放短讲义，耳机里听小米 MiMo TTS 的讲解。画布式分镜、自由填写 Voice ID、字幕与进度、上一页/下一步；音频播完默认停住，不会自动翻页。生成时面板显示真实进度，生成或 TTS 出错会直接给出错误原因和重试入口。
 - **讲义里的小练习**：需要检查理解时，某一页可以带一道单选题；选完提交看解释，答完或跳过才能进入下一页。
 
-0.5 起提供只读学习面板；0.5.2 起每个学习点后默认停一次，并可点卡片暂停；0.6.0 起支持小米 MiMo 发声讲义和讲义内小练习。不含图表、间隔重复算法、打卡、云端同步、多用户、声音克隆或语音输入。规划和练习的选项卡复用 DSH 内置的 `ask_user_question`，不是插件自己的 UI。
+0.5 起提供只读学习面板；0.5.2 起每个学习点后默认停一次，并可点卡片暂停；0.6.0 起支持小米 MiMo 发声讲义和讲义内小练习；0.6.1 起音色不再写死，并增加讲义生成进度与接口错误提示。不含图表、间隔重复算法、打卡、云端同步、多用户、声音克隆或语音输入。规划和练习的选项卡复用 DSH 内置的 `ask_user_question`，不是插件自己的 UI。
 
 ## 安装
 
@@ -37,7 +37,7 @@
 在 DSH 会话里让 agent 执行：
 
 ```text
-plugin_manager install_bundle target="dsh-learning-coach@0.6.0"
+plugin_manager install_bundle target="dsh-learning-coach@0.6.1"
 ```
 
 npm 包页：https://www.npmjs.com/package/dsh-learning-coach
@@ -76,7 +76,7 @@ plugin_manager install_bundle target="C:/Users/you/dsh-learning-coach"
 
 数据由 Host 的只读接口 `GET /dsh-learning-coach/api/overview` 提供，浏览器端不直接读文件。没有计划时会显示空状态，引导去对话里创建第一份计划。
 
-## AI 发声讲义（0.6.0）
+## AI 发声讲义（0.6.1）
 
 讲义不是把聊天记录直接念出来。教练会先写一份结构化分镜：每页有屏幕上的短讲义 `body`、TTS 朗读稿 `narration`、可选的代码 `code` 和单选题 `practice`，再用小米 MiMo TTS 逐页发声。一页一个学习点，画布上能看到前后页，底部是播放与翻页控制。
 
@@ -84,10 +84,18 @@ plugin_manager install_bundle target="C:/Users/you/dsh-learning-coach"
 
 1. 打开“学习面板”，点顶部“讲义”，再点右上角“音色与接口”。
 2. 填小米 MiMo 的 API Key。`sk-` 开头的 Key 走 `https://api.xiaomimimo.com/v1`，`tp-` 开头的 Key 自动走 `https://token-plan-cn.xiaomimimo.com/v1`；也可以手填 Base URL。
-3. 选音色：`冰糖`、`茉莉`、`苏打`、`白桦`、`Mia`、`Chloe`、`Milo`、`Dean`。默认 `冰糖`。
+3. 音色留空就用 `mimo_default`（由小米按集群选择实际音色）；也可以按官方文档填写任意 Voice ID，例如 `冰糖`、`Mia`、`Chloe`。插件不再内置固定音色列表。
 4. 保存后回到讲义，点播放。第一次播放会把这一页发给小米合成，之后相同文本和音色直接读本地缓存。
 
+音色和请求格式以小米文档为准：https://mimo.mi.com/docs/zh-CN/quick-start/usage-guide/audio/speech-synthesis-v2.5 。当前使用 `mimo-v2.5-tts`、非流式 `wav`。
+
 API Key 只写入本机学习目录的 `.tts-config.json`（权限 0600），浏览器只拿得到“是否已配置”，拿不到 Key 本身。音频缓存在 `.tts-cache/`。合成本身会产生小米账号的调用费用，缓存只避免重复合成同一段文本。
+
+### 生成进度与报错
+
+- 点“生成讲义”后，面板会打开一个新会话，同时显示进度卡；教练开始拆学习点、每写完一页都会更新页数，进度条按真实页数前进。
+- 如果生成失败，进度卡会显示接口或保存错误，并提供“去对话查看”“重新生成”；超过 3 分钟没有新进度会提示可能卡住。
+- 播放时的 TTS 错误显示在画布下方，不会只闪一下；可以重试当前页，或直接打开“音色与接口”检查 Key、Base URL 和音色。
 
 ### 怎么用
 
@@ -102,8 +110,9 @@ API Key 只写入本机学习目录的 `.tts-config.json`（权限 0600），浏
 ```text
 <dataDir>/<subject>/plan.json
 <dataDir>/<subject>/lectures/<lessonId>.json
+<dataDir>/<subject>/lectures/<lessonId>.lecture-progress.json
 <dataDir>/.tts-config.json
-<dataDir>/.tts-cache/<hash>.mp3
+<dataDir>/.tts-cache/<hash>.wav
 ```
 
 第一版只支持小米 MiMo TTS，不做声音克隆、语音输入、多说话人；音频播完默认停，不自动翻页。
@@ -234,6 +243,8 @@ API Key 只写入本机学习目录的 `.tts-config.json`（权限 0600），浏
 | `learn_verify(subject, lessonId?, timeoutMs?)` | 仅自动验收：自测未通过或已失效时先自动自测；通过后才跑验收命令，写 `lastVerify` 和日志。 |
 | `learn_complete_lesson(subject, lessonId?, skipped?, reason?, evidence?)` | 完成/跳过；有自动验收时必须先通过验收，无自动验收时必须给 evidence；还有没标已讲的学习点时会警告。 |
 | `learn_note(subject, lessonId?, kind, text)` | 追加 `note` / `mistake` / `blocker` / `idea`。 |
+| `learn_lecture_progress(subject, lessonId, phase, done?, total?, message?, error?)` | 更新讲义生成进度（`planning` / `writing` / `saving` / `error`），供面板进度条读取。 |
+| `learn_lecture_save(subject, lessonId, title, slides, ...)` | 保存结构化讲义分镜，校验学习点、练习与代码；成功后把进度标记为完成。 |
 
 `learn_self_test` / `learn_verify` 返回失败时，说明的是**脚本**或**练习题面**的问题，要先修脚本再验用户代码；只有自测通过后跑出的失败才是用户代码的问题。
 

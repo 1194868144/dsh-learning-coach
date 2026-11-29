@@ -5,7 +5,7 @@ import path from 'node:path'
 import test from 'node:test'
 
 import { apply } from '../lib/index.js'
-import { readLecture } from '../lib/lecture.js'
+import { readLecture, readLectureProgress } from '../lib/lecture.js'
 import { planPath, readLogTail, readPlan } from '../lib/store.js'
 
 async function harness(t) {
@@ -89,6 +89,7 @@ test('apply registers all tools and the coach skill', async (t) => {
   const h = await harness(t)
   assert.deepEqual([...h.tools.keys()].sort(), [
     'learn_complete_lesson',
+    'learn_lecture_progress',
     'learn_lecture_save',
     'learn_lesson_progress',
     'learn_note',
@@ -569,4 +570,36 @@ test('learn_lecture_save stores a deck with a gradable practice page', async (t)
   assert.equal(deck.revision, 1)
   assert.equal(deck.slides[1].practice.answer, 'ref')
   assert.equal(deck.estimatedMinutes >= 1, true)
+})
+
+test('learn_lecture_progress records page progress for the panel', async (t) => {
+  const h = await harness(t)
+  await h.call('learn_plan_set', { subject: 'vue', plan: planInput() })
+
+  await h.call('learn_lecture_progress', {
+    subject: 'vue',
+    lessonId: 'l1',
+    phase: 'planning',
+    message: '正在拆解学习点',
+  })
+  const started = await readLectureProgress(h.dataDir, 'vue', 'l1')
+  assert.equal(started.phase, 'planning')
+  assert.equal(started.done, 0)
+
+  await h.call('learn_lecture_progress', {
+    subject: 'vue',
+    lessonId: 'l1',
+    phase: 'writing',
+    done: 2,
+    total: 6,
+  })
+  const writing = await readLectureProgress(h.dataDir, 'vue', 'l1')
+  assert.equal(writing.phase, 'writing')
+  assert.equal(writing.done, 2)
+  assert.equal(writing.total, 6)
+
+  await assert.rejects(
+    () => h.call('learn_lecture_progress', { subject: 'vue', lessonId: 'l1', phase: 'bogus' }),
+    /phase/,
+  )
 })
