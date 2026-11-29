@@ -207,7 +207,7 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(source.includes('dlc-practiceChoice'), true)
   assert.equal(source.includes('dlc-question'), false)
   // Space no longer toggles playback during a lesson; the transport buttons do.
-  assert.match(source, /else if \(event\.code === 'Space'\) \{ event\.preventDefault\(\); \}/)
+  assert.match(source, /if \(event\.code === 'Space'\) \{ event\.preventDefault\(\); \}/)
   // Playout telemetry drives the board clock, not network arrival.
   assert.equal(source.includes("type: 'played'"), true)
 
@@ -218,14 +218,25 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(source.includes('onLostPointerCapture: endPan'), true)
   assert.equal(source.includes('setManualView(false)'), true)
 
-  // Going back is a restore, not a replay: the page's last playhead is read
-  // back and the finished page is fitted as a whole, with other pages dimmed.
-  assert.equal(source.includes('pageRatioRef.current.get(next.id)'), true)
-  assert.equal(source.includes('if (target < index) {'), true)
-  assert.equal(source.includes('showSlide(target)'), true)
-  assert.equal(source.includes('focusPage(target)'), true)
+  // The timeline is a progress display, not a seek bar: no page buttons and
+  // no arrow-key jumps. A question resumes from the exact paused ratio.
+  assert.equal(source.includes('dlc-segments is-readonly'), true)
+  assert.equal(source.includes('const goTo'), false)
+  assert.equal(source.includes('onClick: () => goTo'), false)
+  assert.equal(source.includes('ArrowRight'), false)
+  assert.equal(source.includes('fromRatio: here'), true)
   assert.equal(source.includes('dimmed: started && node.slideIndex !== index'), true)
   assert.equal(source.includes('.dlc-bnode.is-in.is-dim'), true)
+  assert.equal(source.includes('className: \'dlc-qa\''), true)
+  assert.equal(source.includes('ASK_ROUTE'), true)
+
+  // Resuming after a question speaks from the current clause to the end of
+  // the page, not from the first sentence again.
+  const suffix = exported.__board.narrationSuffix
+  assert.equal(suffix('', 0.5), '')
+  assert.equal(suffix('第一句。第二句，第三句。', 0), '第一句。第二句，第三句。')
+  assert.equal(suffix('第一句。第二句，第三句。', 0.5), '第二句，第三句。')
+  assert.equal(suffix('第一句。第二句，第三句。', 1), '第三句。')
 
   // A teaching page is a sequence of spoken moves, each leaving one mark on
   // the board. It must not fall back to body/code cards or wire them into a

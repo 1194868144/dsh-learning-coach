@@ -5,9 +5,12 @@ import path from 'node:path'
 import test from 'node:test'
 
 import {
+  ASK_ROUTE,
   DEFAULT_VOICE,
   LECTURE_ROUTE,
   PROGRESS_ROUTE,
+  answerLectureQuestion,
+  registerLectureRoutes,
   TTS_AUDIO_FORMAT,
   TTS_CONFIG_ROUTE,
   TTS_MODEL,
@@ -369,4 +372,85 @@ test('teaching steps derive narration and validate say/write', () => {
   assert.throws(() => normalizeLecture(deckInput({
     slides: [{ title: 'too many', steps: Array.from({ length: 13 }, () => ({ say: '说', write: '写' })) }],
   })), /1-12 步/)
+})
+
+test('in-class questions use the configured default model and current page', async (t) => {
+  const { dataDir } = await fixture(t)
+  await saveLecture(dataDir, deckInput())
+  let prompt = ''
+  const ctx = {
+    get(name) {
+      if (name === 'llm') {
+        return {
+          async *stream(options) {
+            prompt = options.messages[0].content
+            yield { type: 'text-delta', text: '因为这里要算出一个值。' }
+            yield { type: 'text-delta', text: '像 Java 里有缓存的 getter。' }
+          },
+        }
+      }
+      if (name === 'agentDefaultModel') {
+        return { currentSelection: () => ({ provider: 'test-provider', model: 'test-model' }) }
+      }
+      return null
+    },
+  }
+  const result = await answerLectureQuestion(ctx, { dataDir }, {
+    subject: 'vue',
+    lessonId: 'l1',
+    slideIndex: 0,
+    question: '为什么这里不是 watch？',
+  })
+  assert.equal(result.answer, '因为这里要算出一个值。像 Java 里有缓存的 getter。')
+  assert.equal(result.model, 'test-model')
+  assert.match(prompt, /课程：Lecture fixture/)
+  assert.match(prompt, /派生状态/)
+  assert.match(prompt, /为什么这里不是 watch/)
+
+  await assert.rejects(
+    () => answerLectureQuestion(ctx, { dataDir }, { subject: 'vue', lessonId: 'l1', slideIndex: 9, question: '？' }),
+    /slideIndex/,
+  )
+})
+
+test('registers an exact POST route for in-class questions', async (t) => {
+  const { dataDir } = await fixture(t)
+  await saveLecture(dataDir, deckInput())
+  const routes = new Map()
+  const ctx = {
+    get(name) {
+      if (name === 'llm') {
+        return {
+          async *stream(options) {
+            assert.match(options.messages[0].content, /为什么不是 watch/)
+            yield { type: 'text-delta', text: '因为这里要算一个值。' }
+          },
+        }
+      }
+      if (name === 'agentDefaultModel') {
+        return { currentSelection: () => ({ provider: 'test-provider', model: 'test-model' }) }
+      }
+      return null
+    },
+    inject(names, callback) {
+      assert.deepEqual(names, ['webServer'])
+      callback({
+        effect(run) { run() },
+        webServer: { register(route) { routes.set(route.path, route) } },
+      })
+    },
+  }
+  registerLectureRoutes(ctx, { dataDir })
+  const route = routes.get(ASK_ROUTE)
+  assert.ok(route, 'ask route should be registered')
+  const body = JSON.stringify({ subject: 'vue', lessonId: 'l1', slideIndex: 0, question: '为什么不是 watch？' })
+  const request = {
+    method: 'POST',
+    async *[Symbol.asyncIterator]() { yield Buffer.from(body) },
+  }
+  const reply = response()
+  await route.handler(request, reply)
+  assert.equal(reply.status, 200)
+  assert.equal(reply.json().answer, '因为这里要算一个值。')
+  assert.equal(reply.json().model, 'test-model')
 })
