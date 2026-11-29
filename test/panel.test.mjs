@@ -172,4 +172,18 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(windows[0].start, 0)
   assert.equal(windows.at(-1).end, 1)
   assert.equal(windows.every((window) => window.end > window.start), true)
+
+  // A shrinking download estimate must never erase written characters.
+  const nextBoardRatio = exported.__board.nextBoardRatio
+  assert.equal(nextBoardRatio(0.42, 0.2, true), 0.42)
+  assert.equal(nextBoardRatio(0.42, 0.6, true), 0.6)
+  assert.equal(nextBoardRatio(0.2, 4, true), 0.985)
+  assert.equal(nextBoardRatio(0.9, 1, false), 1)
+
+  // The exercise card belongs to the end of the page, not to a narration slot.
+  const practice = board.nodes.find((node) => node.kind === 'practice')
+  assert.equal(practice.at >= 0.9, true)
+  assert.equal(practice.until > practice.at, true)
+  // Playout telemetry drives the board clock, not network arrival.
+  assert.equal(source.includes("type: 'played'"), true)
 })
