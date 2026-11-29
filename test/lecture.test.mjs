@@ -1,0 +1,262 @@
+import assert from 'node:assert/strict'
+import { promises as fs } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+
+import {
+  DEFAULT_VOICE,
+  LECTURE_ROUTE,
+  TTS_CONFIG_ROUTE,
+  TTS_MODEL,
+  XIAOMI_BASE_URL,
+  XIAOMI_TOKEN_BASE_URL,
+  createLectureHandler,
+  createTtsConfigHandler,
+  lecturePath,
+  normalizeLecture,
+  publicTtsConfig,
+  readLecture,
+  readTtsConfig,
+  resolveTtsBaseURL,
+  saveLecture,
+  saveTtsConfig,
+  synthesizeSpeech,
+} from '../lib/lecture.js'
+import { normalizePlan, savePlan } from '../lib/store.js'
+
+async function fixture(t) {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lc-lecture-'))
+  t.after(() => fs.rm(dataDir, { recursive: true, force: true }))
+  const { plan } = normalizePlan('vue', {
+    title: 'Lecture fixture',
+    goal: { summary: 'Learn computed', level: 'beginner', timeBudget: '1h/day', success: ['build'] },
+    stages: [{
+      id: 's1',
+      title: 'Basics',
+      lessons: [{ id: 'l1', title: 'Computed', points: ['derived', 'cache', 'watch', 'persist'] }],
+    }],
+  })
+  await savePlan(dataDir, plan)
+  return { dataDir }
+}
+
+function deckInput(overrides = {}) {
+  return {
+    subject: 'vue',
+    lessonId: 'l1',
+    title: 'Computed in practice',
+    slides: [
+      {
+        id: 's1',
+        kicker: '学习点 1/2',
+        title: '派生状态',
+        body: 'computed 用来表达由其他状态算出来的值。\n\n它不负责写回。',
+        bullets: ['getter 保持纯函数'],
+        code: { lang: 'js', code: 'const left = computed(() => todos.value.filter(...))' },
+        narration: '这一页讲派生状态。computed 只负责算，不负责改。',
+      },
+      {
+        id: 's2',
+        kicker: '小练习',
+        title: '该用 computed 还是 watch',
+        body: '先判断这段逻辑是“算出一个值”，还是“做一件事”。',
+        narration: '请听题：根据待办列表算出未完成数量，优先用 computed 还是 watch？选项一，computed。选项二，watch。',
+        practice: {
+          question: '根据待办列表算出未完成数量，优先用哪个？',
+          options: ['computed', 'watch', '两个都必须'],
+          answer: 'computed',
+          explanation: '它是由现有状态派生出的只读值，没有副作用，应该用 computed。',
+        },
+      },
+    ],
+    ...overrides,
+  }
+}
+
+function fakeResponse(payload, { ok = true, status = 200 } = {}) {
+  return {
+    ok,
+    status,
+    async text() { return JSON.stringify(payload) },
+  }
+}
+
+function request(method, url) {
+  return { method, url }
+}
+
+function response() {
+  return {
+    status: null,
+    headers: null,
+    body: '',
+    writeHead(status, headers) { this.status = status; this.headers = headers },
+    end(body = '') { this.body += String(body) },
+    json() { return JSON.parse(this.body) },
+  }
+}
+
+test('normalizes a deck with a single-choice practice page', async (t) => {
+  const { dataDir } = await fixture(t)
+  const deck = normalizeLecture(deckInput())
+  assert.equal(deck.slides.length, 2)
+  assert.equal(deck.slides[1].practice.answer, 'computed')
+  assert.deepEqual(deck.slides[1].practice.options, ['computed', 'watch', '两个都必须'])
+  assert.ok(deck.estimatedMinutes >= 1)
+
+  const saved = await saveLecture(dataDir, deckInput())
+  assert.equal(saved.revision, 1)
+  assert.equal(saved.lessonTitle, 'Computed')
+  assert.equal(lecturePath(dataDir, 'vue', 'l1'), path.join(dataDir, 'vue', 'lectures', 'l1.json'))
+
+  const loaded = await readLecture(dataDir, 'vue', 'l1')
+  assert.equal(loaded.title, 'Computed in practice')
+  assert.equal(loaded.slides[1].practice.explanation.includes('只读值'), true)
+  assert.equal((await fs.stat(lecturePath(dataDir, 'vue', 'l1'))).isFile(), true)
+})
+
+test('rejects practice pages that cannot be graded unambiguously', () => {
+  const badAnswer = deckInput()
+  badAnswer.slides[1].practice.answer = '都不是'
+  assert.throws(() => normalizeLecture(badAnswer), /answer 必须是选项之一/)
+
+  const duplicateOptions = deckInput()
+  duplicateOptions.slides[1].practice.options = ['computed', 'computed']
+  assert.throws(() => normalizeLecture(duplicateOptions), /不能重复/)
+
+  const tooMany = deckInput()
+  tooMany.slides[1].practice.options = ['a', 'b', 'c', 'd', 'e']
+  assert.throws(() => normalizeLecture(tooMany), /2-4 个选项/)
+
+  const missingExplanation = deckInput()
+  delete missingExplanation.slides[1].practice.explanation
+  assert.throws(() => normalizeLecture(missingExplanation), /explanation 不能为空/)
+})
+
+test('re-saving a deck bumps revision but keeps createdAt', async (t) => {
+  const { dataDir } = await fixture(t)
+  const first = await saveLecture(dataDir, deckInput())
+  const second = await saveLecture(dataDir, {
+    ...deckInput(),
+    title: 'Computed, revised',
+  })
+  assert.equal(second.revision, 2)
+  assert.equal(second.createdAt, first.createdAt)
+  assert.equal((await readLecture(dataDir, 'vue', 'l1')).title, 'Computed, revised')
+})
+
+test('refuses decks for a lesson outside the plan', async (t) => {
+  const { dataDir } = await fixture(t)
+  await assert.rejects(() => saveLecture(dataDir, deckInput({ lessonId: 'l9' })), /计划里没有小节/)
+})
+
+test('TTS config stores the key locally and only exposes a mask boolean', async (t) => {
+  const { dataDir } = await fixture(t)
+  const empty = await readTtsConfig(dataDir)
+  assert.equal(empty.apiKey, '')
+  assert.equal(empty.voice, DEFAULT_VOICE)
+
+  await saveTtsConfig(dataDir, { apiKey: 'sk-local-secret', voice: '茉莉' })
+  const stored = await readTtsConfig(dataDir)
+  assert.equal(stored.apiKey, 'sk-local-secret')
+  assert.equal(stored.voice, '茉莉')
+
+  const publicConfig = publicTtsConfig(stored)
+  assert.equal(publicConfig.hasKey, true)
+  assert.equal(publicConfig.configured, true)
+  assert.equal('apiKey' in publicConfig, false)
+  assert.equal(JSON.stringify(publicConfig).includes('sk-local-secret'), false)
+  assert.equal(publicConfig.resolvedBaseURL, XIAOMI_BASE_URL)
+
+  const stat = await fs.stat(path.join(dataDir, '.tts-config.json'))
+  assert.equal(stat.isFile(), true)
+})
+
+test('resolves the token-plan endpoint for tp- keys', () => {
+  assert.equal(resolveTtsBaseURL('sk-abc'), XIAOMI_BASE_URL)
+  assert.equal(resolveTtsBaseURL('tp-abc'), XIAOMI_TOKEN_BASE_URL)
+  assert.equal(resolveTtsBaseURL('tp-abc', 'https://example.com/v1/'), 'https://example.com/v1')
+  assert.throws(() => resolveTtsBaseURL('sk-abc', 'http://example.com/v1'), /必须使用 https/)
+})
+
+test('synthesizes Xiaomi chat-completions audio and caches identical text', async (t) => {
+  const { dataDir } = await fixture(t)
+  await saveTtsConfig(dataDir, { apiKey: 'sk-test', voice: '冰糖' })
+  const audio = Buffer.alloc(128, 7)
+  let calls = 0
+  const fetchImpl = async (url, init) => {
+    calls += 1
+    assert.equal(url, `${XIAOMI_BASE_URL}/chat/completions`)
+    assert.equal(init.method, 'POST')
+    assert.equal(init.headers.authorization, 'Bearer sk-test')
+    const body = JSON.parse(init.body)
+    assert.equal(body.model, TTS_MODEL)
+    assert.equal(body.audio.voice, '冰糖')
+    assert.equal(body.audio.format, 'mp3')
+    assert.equal(body.stream, false)
+    assert.equal(body.messages.at(-1).role, 'assistant')
+    assert.equal(body.messages.at(-1).content, '第一页的讲稿。')
+    return fakeResponse({ choices: [{ message: { audio: { data: audio.toString('base64') } } }] })
+  }
+
+  const first = await synthesizeSpeech({ dataDir }, { text: '第一页的讲稿。' }, { fetchImpl })
+  assert.equal(first.cached, false)
+  assert.equal(first.audio.length, 128)
+  assert.equal(first.voice, '冰糖')
+
+  const second = await synthesizeSpeech({ dataDir }, { text: '第一页的讲稿。' }, { fetchImpl })
+  assert.equal(second.cached, true)
+  assert.equal(calls, 1)
+  assert.equal(second.audio.length, 128)
+})
+
+test('reports missing keys and upstream TTS errors clearly', async (t) => {
+  const { dataDir } = await fixture(t)
+  await assert.rejects(() => synthesizeSpeech({ dataDir }, { text: 'hi' }), /API Key/)
+
+  await saveTtsConfig(dataDir, { apiKey: 'sk-test' })
+  await assert.rejects(
+    () => synthesizeSpeech({ dataDir }, { text: 'hi' }, {
+      cache: false,
+      fetchImpl: async () => fakeResponse({ error: { message: 'quota exceeded' } }, { ok: false, status: 429 }),
+    }),
+    /小米 TTS 返回 429：quota exceeded/,
+  )
+  await assert.rejects(
+    () => synthesizeSpeech({ dataDir }, { text: 'hi' }, {
+      cache: false,
+      fetchImpl: async () => fakeResponse({ choices: [] }),
+    }),
+    /没有返回音频/,
+  )
+})
+
+test('lecture and TTS config routes expose only the intended methods and data', async (t) => {
+  const { dataDir } = await fixture(t)
+  const lectureHandler = createLectureHandler({ dataDir })
+  const configHandler = createTtsConfigHandler({ dataDir })
+
+  const missing = response()
+  await lectureHandler(request('GET', `${LECTURE_ROUTE}?subject=vue&lesson=l1`), missing)
+  assert.equal(missing.status, 404)
+  assert.match(missing.json().error, /还没有讲义/)
+
+  await saveLecture(dataDir, deckInput())
+  const found = response()
+  await lectureHandler(request('GET', `${LECTURE_ROUTE}?subject=vue&lesson=l1`), found)
+  assert.equal(found.status, 200)
+  assert.equal(found.headers['cache-control'], 'no-store')
+  assert.equal(found.json().lecture.slides[1].practice.answer, 'computed')
+
+  const wrongMethod = response()
+  await lectureHandler(request('POST', `${LECTURE_ROUTE}?subject=vue&lesson=l1`), wrongMethod)
+  assert.equal(wrongMethod.status, 405)
+
+  const initial = response()
+  await configHandler(request('GET', TTS_CONFIG_ROUTE), initial)
+  assert.equal(initial.status, 200)
+  assert.equal(initial.json().hasKey, false)
+  assert.equal(initial.json().model, TTS_MODEL)
+  assert.equal(initial.json().voices.length >= 8, true)
+})

@@ -5,6 +5,7 @@ import path from 'node:path'
 import test from 'node:test'
 
 import { apply } from '../lib/index.js'
+import { readLecture } from '../lib/lecture.js'
 import { planPath, readLogTail, readPlan } from '../lib/store.js'
 
 async function harness(t) {
@@ -88,6 +89,7 @@ test('apply registers all tools and the coach skill', async (t) => {
   const h = await harness(t)
   assert.deepEqual([...h.tools.keys()].sort(), [
     'learn_complete_lesson',
+    'learn_lecture_save',
     'learn_lesson_progress',
     'learn_note',
     'learn_plan_set',
@@ -531,4 +533,40 @@ test('verify and complete refuse unknown subjects', async (t) => {
   )
   assert.equal(await readPlan(h.dataDir, 'vue'), null)
   assert.equal(await fs.stat(planPath(h.dataDir, 'vue')).then(() => true).catch(() => false), false)
+})
+
+test('learn_lecture_save stores a deck with a gradable practice page', async (t) => {
+  const h = await harness(t)
+  await h.call('learn_plan_set', { subject: 'vue', plan: planInput() })
+  const result = await h.text('learn_lecture_save', {
+    subject: 'vue',
+    lessonId: 'l1',
+    title: 'Components, step by step',
+    slides: [
+      {
+        title: 'A component is a function',
+        body: 'Screen text stays short.',
+        narration: '这一页用一句话解释组件。',
+      },
+      {
+        title: 'Check yourself',
+        body: '先判断再选。',
+        narration: '请听题。选项一，ref。选项二，computed。',
+        practice: {
+          question: '哪个适合保存用户输入？',
+          options: ['ref', 'computed'],
+          answer: 'ref',
+          explanation: '用户输入是可写状态，computed 适合派生只读值。',
+        },
+      },
+    ],
+  })
+  assert.match(result, /已保存讲义/)
+  assert.match(result, /2 页/)
+  assert.match(result, /点“讲义”/)
+
+  const deck = await readLecture(h.dataDir, 'vue', 'l1')
+  assert.equal(deck.revision, 1)
+  assert.equal(deck.slides[1].practice.answer, 'ref')
+  assert.equal(deck.estimatedMinutes >= 1, true)
 })

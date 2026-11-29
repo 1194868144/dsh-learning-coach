@@ -36,6 +36,18 @@ test('coach hard-stops after every point and makes pausing a first-class choice'
   assert.match(skill, /节奏卡只当摆设/)
 })
 
+test('lectures separate screen text from spoken narration and embed practice', () => {
+  assert.match(skill, /## 讲义与发声播放/)
+  assert.match(skill, /一页一个学习点/)
+  assert.match(skill, /`narration`：TTS 朗读稿，60-180 字，纯文本/)
+  assert.match(skill, /代码放 `code`/)
+  assert.match(skill, /不要念答案/)
+  assert.match(skill, /练习页答完或跳过才能翻页/)
+  assert.match(skill, /不要把整份讲义复制回聊天/)
+  assert.match(skill, /讲义不是进度事实/)
+  assert.match(skill, /learn_lecture_save\(subject:"vue", lessonId:"l07"/)
+})
+
 test('coach covers both programming and non-programming subjects', () => {
   assert.match(skill, /编程和非编程/)
   assert.match(skill, /非编程科目/)

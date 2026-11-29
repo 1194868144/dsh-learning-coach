@@ -23,8 +23,10 @@
 - **教练技能**：内置 `learning-coach` 技能，规定开场、定目标、讲解、提示分级、卡住拆节等流程。
 - **只读学习面板**：侧边栏“学习面板”入口，一屏看总进度、当前小节与学习点、学习路线和最近记录；只读展示，不直接改计划或日志。
 - **面板与教练分工**：面板负责“看清到哪了、下一步学什么”，改学习状态仍然在对话里走教练的教学与验收流程。
+- **AI 发声讲义**：把一节做成可播放的分镜，一页一个学习点；屏幕上放短讲义，耳机里听小米 MiMo TTS 的讲解。画布式分镜、8 个预置音色、字幕与进度、上一页/下一步；音频播完默认停住，不会自动翻页。
+- **讲义里的小练习**：需要检查理解时，某一页可以带一道单选题；选完提交看解释，答完或跳过才能进入下一页。
 
-0.5 起提供只读学习面板；0.5.2 起每个学习点后默认停一次，并可点卡片暂停。不含图表、间隔重复算法、打卡、云端同步、多用户。规划和练习的选项卡复用 DSH 内置的 `ask_user_question`，不是插件自己的 UI。
+0.5 起提供只读学习面板；0.5.2 起每个学习点后默认停一次，并可点卡片暂停；0.6.0 起支持小米 MiMo 发声讲义和讲义内小练习。不含图表、间隔重复算法、打卡、云端同步、多用户、声音克隆或语音输入。规划和练习的选项卡复用 DSH 内置的 `ask_user_question`，不是插件自己的 UI。
 
 ## 安装
 
@@ -35,7 +37,7 @@
 在 DSH 会话里让 agent 执行：
 
 ```text
-plugin_manager install_bundle target="dsh-learning-coach@0.5.2"
+plugin_manager install_bundle target="dsh-learning-coach@0.6.0"
 ```
 
 npm 包页：https://www.npmjs.com/package/dsh-learning-coach
@@ -73,6 +75,38 @@ plugin_manager install_bundle target="C:/Users/you/dsh-learning-coach"
 主题跟随 DSH 的浅色/深色设置，不单独保存主题。新增或升级插件后，若侧边栏还没有入口，刷新一次页面或重启 DSH；安装后第一次打开需要先加载一次客户端 bundle。
 
 数据由 Host 的只读接口 `GET /dsh-learning-coach/api/overview` 提供，浏览器端不直接读文件。没有计划时会显示空状态，引导去对话里创建第一份计划。
+
+## AI 发声讲义（0.6.0）
+
+讲义不是把聊天记录直接念出来。教练会先写一份结构化分镜：每页有屏幕上的短讲义 `body`、TTS 朗读稿 `narration`、可选的代码 `code` 和单选题 `practice`，再用小米 MiMo TTS 逐页发声。一页一个学习点，画布上能看到前后页，底部是播放与翻页控制。
+
+### 配置小米 MiMo TTS
+
+1. 打开“学习面板”，点顶部“讲义”，再点右上角“音色与接口”。
+2. 填小米 MiMo 的 API Key。`sk-` 开头的 Key 走 `https://api.xiaomimimo.com/v1`，`tp-` 开头的 Key 自动走 `https://token-plan-cn.xiaomimimo.com/v1`；也可以手填 Base URL。
+3. 选音色：`冰糖`、`茉莉`、`苏打`、`白桦`、`Mia`、`Chloe`、`Milo`、`Dean`。默认 `冰糖`。
+4. 保存后回到讲义，点播放。第一次播放会把这一页发给小米合成，之后相同文本和音色直接读本地缓存。
+
+API Key 只写入本机学习目录的 `.tts-config.json`（权限 0600），浏览器只拿得到“是否已配置”，拿不到 Key 本身。音频缓存在 `.tts-cache/`。合成本身会产生小米账号的调用费用，缓存只避免重复合成同一段文本。
+
+### 怎么用
+
+- 在对话里说“把这一节做成讲义 / 我想听你讲这一节”，教练会调用 `learn_lecture_save` 保存分镜。
+- 打开学习面板，点“讲义”，按“播放”听当前页；一页播完会停住，点“下一步”才翻页。
+- 带练习的页要选一个答案并提交（或点“不会，先看解释”）才能翻页；答错会显示正确答案和解释，但不会自动跳页。
+- 方向键左右翻页，空格播放/暂停，Esc 返回面板。
+- 讲义是教学材料，不是进度：完成小节仍然要走 `learn_verify` 或 `learn_complete_lesson`。
+
+数据位置（都在科目目录下）：
+
+```text
+<dataDir>/<subject>/plan.json
+<dataDir>/<subject>/lectures/<lessonId>.json
+<dataDir>/.tts-config.json
+<dataDir>/.tts-cache/<hash>.mp3
+```
+
+第一版只支持小米 MiMo TTS，不做声音克隆、语音输入、多说话人；音频播完默认停，不自动翻页。
 
 ## 配置：数据目录设在哪里
 
