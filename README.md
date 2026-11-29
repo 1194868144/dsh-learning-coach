@@ -26,7 +26,7 @@
 - **AI 发声讲义**：把一节做成可播放的分镜，一页一个学习点；屏幕上放短讲义，耳机里听小米 MiMo TTS 的讲解。画布式分镜、自由填写 Voice ID、字幕与进度、上一页/下一步；音频播完默认停住，不会自动翻页。生成时面板显示真实进度，生成或 TTS 出错会直接给出错误原因和重试入口。
 - **讲义里的小练习**：需要检查理解时，某一页可以带一道单选题；选完提交看解释，答完或跳过才能进入下一页。
 
-0.5 起提供只读学习面板；0.5.2 起每个学习点后默认停一次，并可点卡片暂停；0.6.0 起支持小米 MiMo 发声讲义和讲义内小练习；0.6.1 起音色不再写死，并增加讲义生成进度与接口错误提示。不含图表、间隔重复算法、打卡、云端同步、多用户、声音克隆或语音输入。规划和练习的选项卡复用 DSH 内置的 `ask_user_question`，不是插件自己的 UI。
+0.5 起提供只读学习面板；0.5.2 起每个学习点后默认停一次，并可点卡片暂停；0.6.0 起支持小米 MiMo 发声讲义和讲义内小练习；0.6.1 起音色不再写死，并增加讲义生成进度与接口错误提示；0.6.2 起生成超过 3 分钟没有新进度会提示停住。不含图表、间隔重复算法、打卡、云端同步、多用户、声音克隆或语音输入。规划和练习的选项卡复用 DSH 内置的 `ask_user_question`，不是插件自己的 UI。
 
 ## 安装
 
@@ -37,7 +37,7 @@
 在 DSH 会话里让 agent 执行：
 
 ```text
-plugin_manager install_bundle target="dsh-learning-coach@0.6.1"
+plugin_manager install_bundle target="dsh-learning-coach@0.6.2"
 ```
 
 npm 包页：https://www.npmjs.com/package/dsh-learning-coach
@@ -76,7 +76,7 @@ plugin_manager install_bundle target="C:/Users/you/dsh-learning-coach"
 
 数据由 Host 的只读接口 `GET /dsh-learning-coach/api/overview` 提供，浏览器端不直接读文件。没有计划时会显示空状态，引导去对话里创建第一份计划。
 
-## AI 发声讲义（0.6.1）
+## AI 发声讲义（0.6.1+）
 
 讲义不是把聊天记录直接念出来。教练会先写一份结构化分镜：每页有屏幕上的短讲义 `body`、TTS 朗读稿 `narration`、可选的代码 `code` 和单选题 `practice`，再用小米 MiMo TTS 逐页发声。一页一个学习点，画布上能看到前后页，底部是播放与翻页控制。
 
