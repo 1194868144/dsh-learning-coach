@@ -229,6 +229,12 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(source.includes('.dlc-bnode.is-in.is-dim'), true)
   assert.equal(source.includes('className: \'dlc-qa\''), true)
   assert.equal(source.includes('ASK_ROUTE'), true)
+  assert.equal(source.includes('MODEL_ROUTE'), true)
+  assert.equal(source.includes('function ModelSettings'), true)
+  assert.equal(source.includes('provider: form.provider, model: form.model, reasoningEffort: form.effort'), true)
+  assert.equal(source.includes('dlc-qaModel'), true)
+  assert.equal(source.includes('className: \'dlc-ghostButton dlc-modelPill\''), true)
+  assert.equal(source.includes('使用 DSH 当前默认模型'), false)
 
   // Resuming after a question speaks from the current clause to the end of
   // the page, not from the first sentence again.
