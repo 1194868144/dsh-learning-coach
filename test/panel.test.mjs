@@ -148,6 +148,7 @@ test('client manifest and module loader contribution are complete', async () => 
         narration: '第一句讲这个。第二句补充一点，第三句给出结论。',
         body: ['第一段正文会随着旁白写出来。'],
         code: { lang: 'js', code: 'const a = 1' },
+        highlight: '第一段正文',
       },
       {
         id: 's2',
@@ -173,6 +174,21 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(windows.at(-1).end, 1)
   assert.equal(windows.every((window) => window.end > window.start), true)
 
+  // No automatic circle around code. A page gets emphasis only when it names
+  // one exact phrase, and that phrase lands on the matching node alone.
+  assert.equal(cardNodes.every((node) => !node.key), true)
+  assert.equal(firstPageCards.filter((node) => node.highlight === '第一段正文').length, 1)
+  assert.equal(firstPageCards.find((node) => node.id === 's1:body-1').highlight, '第一段正文')
+  assert.equal(firstPageCards.find((node) => node.id === 's1:code').highlight, '')
+  const noInkBoard = exported.__board.buildBoard({ slides: [{ id: 'x', title: 'x', body: 'code here', code: { code: 'const x = 1' } }] })
+  assert.equal(noInkBoard.nodes.every((node) => !node.highlight), true)
+
+  // The dock is a subtitle: one clause, not the whole narration.
+  const caption = exported.__board.narrationCaption
+  assert.equal(caption('第一句讲这个。第二句补充一点，第三句给出结论。', 0), '第一句讲这个。')
+  assert.equal(caption('第一句讲这个。第二句补充一点，第三句给出结论。', 0.8), '第三句给出结论。')
+  assert.equal(caption('', 0.5), '')
+
   // A shrinking download estimate must never erase written characters.
   const nextBoardRatio = exported.__board.nextBoardRatio
   assert.equal(nextBoardRatio(0.42, 0.2, true), 0.42)
@@ -180,10 +196,63 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(nextBoardRatio(0.2, 4, true), 0.985)
   assert.equal(nextBoardRatio(0.9, 1, false), 1)
 
-  // The exercise card belongs to the end of the page, not to a narration slot.
+  // The exercise is written on the board at the end of the page, not in a
+  // modal card, so its node must reserve room for question + options + answer.
   const practice = board.nodes.find((node) => node.kind === 'practice')
   assert.equal(practice.at >= 0.9, true)
   assert.equal(practice.until > practice.at, true)
+  assert.equal(practice.h, exported.__board.practiceNodeHeight(deck.slides[1].practice))
+  assert.equal(practice.h > 300, true)
+  assert.equal(source.includes('dlc-practiceInline'), true)
+  assert.equal(source.includes('dlc-practiceChoice'), true)
+  assert.equal(source.includes('dlc-question'), false)
+  // Space no longer toggles playback during a lesson; the transport buttons do.
+  assert.match(source, /else if \(event\.code === 'Space'\) \{ event\.preventDefault\(\); \}/)
   // Playout telemetry drives the board clock, not network arrival.
   assert.equal(source.includes("type: 'played'"), true)
+
+  // Manual pan/zoom must suspend cinematic follow without touching playback.
+  // Otherwise the 90 ms tick pulls the canvas back every 2.2 seconds.
+  assert.match(source, /if \(!manualViewRef\.current && latest/)
+  assert.match(source, /const focusNode = React\.useCallback\(\(node, smooth = true\) => \{\s*[\s\S]*?if \(manualViewRef\.current\) return;/)
+  assert.equal(source.includes('onLostPointerCapture: endPan'), true)
+  assert.equal(source.includes('setManualView(false)'), true)
+
+  // Going back is a restore, not a replay: the page's last playhead is read
+  // back and the finished page is fitted as a whole, with other pages dimmed.
+  assert.equal(source.includes('pageRatioRef.current.get(next.id)'), true)
+  assert.equal(source.includes('if (target < index) {'), true)
+  assert.equal(source.includes('showSlide(target)'), true)
+  assert.equal(source.includes('focusPage(target)'), true)
+  assert.equal(source.includes('dimmed: started && node.slideIndex !== index'), true)
+  assert.equal(source.includes('.dlc-bnode.is-in.is-dim'), true)
+
+  // A teaching page is a sequence of spoken moves, each leaving one mark on
+  // the board. It must not fall back to body/code cards or wire them into a
+  // mind map.
+  const stepDeck = {
+    slides: [{
+      id: 'teach',
+      title: '先问值还是动作',
+      highlight: 'computed：值',
+      steps: [
+        { kind: 'question', say: '先问：要一个值，还是要做一件事？', write: '先问：\n值，还是动作？' },
+        { kind: 'example', say: '总价由单价和数量算出来，我们要的是值。', write: '总价 = 单价 × 数量\n→ 值' },
+        { kind: 'conclusion', say: 'computed 算值，watch 做动作。', write: 'computed：值\nwatch：动作' },
+      ],
+    }],
+  }
+  const stepBoard = exported.__board.buildBoard(stepDeck)
+  const stepNodes = stepBoard.nodes.filter((node) => node.kind === 'step')
+  assert.equal(stepNodes.length, 3)
+  assert.equal(stepBoard.nodes.some((node) => node.kind === 'text' || node.kind === 'code'), false)
+  assert.deepEqual(Array.from(stepNodes, (node) => node.stepKind), ['question', 'example', 'conclusion'])
+  assert.equal(stepNodes[0].id, 'teach:step-1')
+  assert.equal(stepNodes[0].h, exported.__board.stepNodeHeight(stepDeck.slides[0].steps[0]))
+  assert.equal(stepNodes[0].at < stepNodes[1].at && stepNodes[1].at < stepNodes[2].at, true)
+  assert.equal(stepNodes.filter((node) => node.highlight === 'computed：值').length, 1)
+  assert.equal(stepNodes[2].highlight, 'computed：值')
+  const stepLinks = stepBoard.links.filter((link) => link.from === 'teach:title')
+  assert.equal(stepLinks.length, 0)
+  assert.equal(exported.__board.stepWindows(stepDeck.slides[0].steps).at(-1).end, 1)
 })

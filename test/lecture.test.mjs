@@ -61,6 +61,7 @@ function deckInput(overrides = {}) {
         body: 'computed 用来表达由其他状态算出来的值。\n\n它不负责写回。',
         bullets: ['getter 保持纯函数'],
         code: { lang: 'js', code: 'const left = computed(() => todos.value.filter(...))' },
+        highlight: 'computed 用来表达',
         narration: '这一页讲派生状态。computed 只负责算，不负责改。',
       },
       {
@@ -110,6 +111,8 @@ test('normalizes a deck with a single-choice practice page', async (t) => {
   assert.equal(deck.slides.length, 2)
   assert.equal(deck.slides[1].practice.answer, 'computed')
   assert.deepEqual(deck.slides[1].practice.options, ['computed', 'watch', '两个都必须'])
+  assert.equal(deck.slides[0].highlight, 'computed 用来表达')
+  assert.equal(deck.slides[1].highlight, '')
   assert.ok(deck.estimatedMinutes >= 1)
 
   const saved = await saveLecture(dataDir, deckInput())
@@ -337,4 +340,33 @@ test('tracks lecture generation progress and exposes it over the route', async (
     () => writeLectureProgress(dataDir, { subject: 'vue', lessonId: 'l1', phase: 'nope' }),
     /phase 不正确/,
   )
+})
+
+test('teaching steps derive narration and validate say/write', () => {
+  const input = deckInput({
+    slides: [{
+      id: 's1',
+      title: '先问值还是动作',
+      highlight: 'computed：值',
+      steps: [
+        { kind: 'question', say: '先问自己：要一个值，还是要做一件事？', write: '先问：\n值，还是动作？' },
+        { kind: 'conclusion', say: '所以 computed 算值，watch 做动作。', write: 'computed：值\nwatch：动作' },
+      ],
+    }],
+  })
+  const deck = normalizeLecture(input)
+  assert.equal(deck.slides[0].narration, '先问自己：要一个值，还是要做一件事？所以 computed 算值，watch 做动作。')
+  assert.equal(deck.slides[0].body, '先问：\n值，还是动作？\n\ncomputed：值\nwatch：动作')
+  assert.equal(deck.slides[0].steps.length, 2)
+  assert.equal(deck.slides[0].steps[0].kind, 'question')
+
+  assert.throws(() => normalizeLecture(deckInput({
+    slides: [{ title: 'bad kind', steps: [{ kind: 'lecture', say: '说', write: '写' }] }],
+  })), /kind 不是有效的教学步类型/)
+  assert.throws(() => normalizeLecture(deckInput({
+    slides: [{ title: 'missing write', steps: [{ say: '只说不写' }] }],
+  })), /write 不能为空/)
+  assert.throws(() => normalizeLecture(deckInput({
+    slides: [{ title: 'too many', steps: Array.from({ length: 13 }, () => ({ say: '说', write: '写' })) }],
+  })), /1-12 步/)
 })
