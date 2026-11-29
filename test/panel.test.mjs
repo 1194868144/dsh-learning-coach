@@ -139,4 +139,37 @@ test('client manifest and module loader contribution are complete', async () => 
   const exported = definition.factory(() => ({ createElement: () => null }))
   assert.deepEqual(Array.from(exported.inject), ['slots', 'locale'])
   assert.equal(typeof exported.apply, 'function')
+
+  const deck = {
+    slides: [
+      {
+        id: 's1',
+        title: 'A page',
+        narration: '第一句讲这个。第二句补充一点，第三句给出结论。',
+        body: ['第一段正文会随着旁白写出来。'],
+        code: { lang: 'js', code: 'const a = 1' },
+      },
+      {
+        id: 's2',
+        title: 'Second page',
+        narration: '先听题，选项一，computed。选项二，watch。',
+        body: ['先判断要值还是要做事。'],
+        practice: { question: '选哪个？', options: ['computed', 'watch'], answer: 'computed', explanation: '派生值。' },
+      },
+    ],
+  }
+  const board = exported.__board.buildBoard(deck)
+  const cardNodes = board.nodes.filter((node) => node.kind !== 'title')
+  assert.equal(cardNodes.length, 4)
+  for (const node of cardNodes) {
+    assert.equal(Number.isInteger(node.slideIndex), true, `${node.id} must carry its slideIndex`)
+    assert.equal(node.until > node.at, true, `${node.id} needs a positive writing window`)
+  }
+  const firstPageCards = cardNodes.filter((node) => node.slideIndex === 0)
+  assert.deepEqual(Array.from(firstPageCards, (node) => node.id), ['s1:body-1', 's1:code'])
+  assert.equal(firstPageCards[0].at < firstPageCards[1].at, true)
+  const windows = exported.__board.narrationWindows(deck.slides[0].narration, firstPageCards.length)
+  assert.equal(windows[0].start, 0)
+  assert.equal(windows.at(-1).end, 1)
+  assert.equal(windows.every((window) => window.end > window.start), true)
 })
