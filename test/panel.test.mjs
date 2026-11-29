@@ -219,7 +219,7 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(source.includes('setManualView(false)'), true)
 
   // The timeline is a progress display, not a seek bar: no page buttons and
-  // no arrow-key jumps. A question resumes from the exact paused ratio.
+  // no arrow-key jumps. A paused page resumes from its exact ratio.
   assert.equal(source.includes('dlc-segments is-readonly'), true)
   assert.equal(source.includes('const goTo'), false)
   assert.equal(source.includes('onClick: () => goTo'), false)
@@ -227,16 +227,17 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(source.includes('fromRatio: here'), true)
   assert.equal(source.includes('dimmed: started && node.slideIndex !== index'), true)
   assert.equal(source.includes('.dlc-bnode.is-in.is-dim'), true)
-  assert.equal(source.includes('className: \'dlc-qa\''), true)
-  assert.equal(source.includes('ASK_ROUTE'), true)
   assert.equal(source.includes('MODEL_ROUTE'), true)
   assert.equal(source.includes('function ModelSettings'), true)
   assert.equal(source.includes('provider: form.provider, model: form.model, reasoningEffort: form.effort'), true)
-  assert.equal(source.includes('dlc-qaModel'), true)
   assert.equal(source.includes('className: \'dlc-ghostButton dlc-modelPill\''), true)
   assert.equal(source.includes('使用 DSH 当前默认模型'), false)
+  // In-class questions were removed on purpose; keep the panel lecture-only.
+  assert.equal(source.includes('ASK_ROUTE'), false)
+  assert.equal(source.includes('dlc-qa'), false)
+  assert.equal(source.includes('askQuestion'), false)
 
-  // Resuming after a question speaks from the current clause to the end of
+  // Resuming a paused page speaks from the current clause to the end of
   // the page, not from the first sentence again.
   const suffix = exported.__board.narrationSuffix
   assert.equal(suffix('', 0.5), '')

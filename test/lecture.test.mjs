@@ -5,14 +5,13 @@ import path from 'node:path'
 import test from 'node:test'
 
 import {
-  ASK_ROUTE,
   DEFAULT_VOICE,
   LECTURE_ROUTE,
   MODEL_ROUTE,
   PROGRESS_ROUTE,
-  answerLectureQuestion,
-  listAskModels,
-  saveAskModelConfig,
+  generateLectureDeck,
+  listLectureModels,
+  saveLectureModelConfig,
   registerLectureRoutes,
   TTS_AUDIO_FORMAT,
   TTS_CONFIG_ROUTE,
@@ -130,6 +129,43 @@ test('normalizes a deck with a single-choice practice page', async (t) => {
   assert.equal(loaded.title, 'Computed in practice')
   assert.equal(loaded.slides[1].practice.explanation.includes('只读值'), true)
   assert.equal((await fs.stat(lecturePath(dataDir, 'vue', 'l1'))).isFile(), true)
+})
+
+test('generation sends typed content blocks and the selected model', async (t) => {
+  const { dataDir } = await fixture(t)
+  let seen = null
+  const ctx = {
+    get(name) {
+      if (name === 'llm') {
+        return {
+          async *stream(options) {
+            seen = options
+            yield { type: 'text-delta', text: JSON.stringify(deckInput()) }
+          },
+        }
+      }
+      if (name === 'agentDefaultModel') {
+        return {
+          currentSelection: () => ({
+            provider: 'default-provider',
+            model: 'default-model',
+            reasoningEffort: 'high',
+          }),
+        }
+      }
+      return null
+    },
+  }
+
+  const deck = await generateLectureDeck(ctx, { dataDir }, { subject: 'vue', lessonId: 'l1' })
+  assert.equal(deck.lessonId, 'l1')
+  assert.equal(seen.provider, 'default-provider')
+  assert.equal(seen.model, 'default-model')
+  assert.equal(seen.reasoningEffort, 'high')
+  assert.equal(Array.isArray(seen.messages[0].content), true)
+  assert.equal(seen.messages[0].content[0].type, 'text')
+  assert.match(seen.messages[0].content[0].text, /Computed/)
+  assert.equal(typeof seen.messages[0].content[0].text, 'string')
 })
 
 test('rejects practice pages that cannot be graded unambiguously', () => {
@@ -377,87 +413,6 @@ test('teaching steps derive narration and validate say/write', () => {
   })), /1-12 步/)
 })
 
-test('in-class questions use the configured default model and current page', async (t) => {
-  const { dataDir } = await fixture(t)
-  await saveLecture(dataDir, deckInput())
-  let prompt = ''
-  const ctx = {
-    get(name) {
-      if (name === 'llm') {
-        return {
-          async *stream(options) {
-            prompt = options.messages[0].content
-            yield { type: 'text-delta', text: '因为这里要算出一个值。' }
-            yield { type: 'text-delta', text: '像 Java 里有缓存的 getter。' }
-          },
-        }
-      }
-      if (name === 'agentDefaultModel') {
-        return { currentSelection: () => ({ provider: 'test-provider', model: 'test-model' }) }
-      }
-      return null
-    },
-  }
-  const result = await answerLectureQuestion(ctx, { dataDir }, {
-    subject: 'vue',
-    lessonId: 'l1',
-    slideIndex: 0,
-    question: '为什么这里不是 watch？',
-  })
-  assert.equal(result.answer, '因为这里要算出一个值。像 Java 里有缓存的 getter。')
-  assert.equal(result.model, 'test-model')
-  assert.match(prompt, /课程：Lecture fixture/)
-  assert.match(prompt, /派生状态/)
-  assert.match(prompt, /为什么这里不是 watch/)
-
-  await assert.rejects(
-    () => answerLectureQuestion(ctx, { dataDir }, { subject: 'vue', lessonId: 'l1', slideIndex: 9, question: '？' }),
-    /slideIndex/,
-  )
-})
-
-test('registers an exact POST route for in-class questions', async (t) => {
-  const { dataDir } = await fixture(t)
-  await saveLecture(dataDir, deckInput())
-  const routes = new Map()
-  const ctx = {
-    get(name) {
-      if (name === 'llm') {
-        return {
-          async *stream(options) {
-            assert.match(options.messages[0].content, /为什么不是 watch/)
-            yield { type: 'text-delta', text: '因为这里要算一个值。' }
-          },
-        }
-      }
-      if (name === 'agentDefaultModel') {
-        return { currentSelection: () => ({ provider: 'test-provider', model: 'test-model' }) }
-      }
-      return null
-    },
-    inject(names, callback) {
-      assert.deepEqual(names, ['webServer'])
-      callback({
-        effect(run) { run() },
-        webServer: { register(route) { routes.set(route.path, route) } },
-      })
-    },
-  }
-  registerLectureRoutes(ctx, { dataDir })
-  const route = routes.get(ASK_ROUTE)
-  assert.ok(route, 'ask route should be registered')
-  const body = JSON.stringify({ subject: 'vue', lessonId: 'l1', slideIndex: 0, question: '为什么不是 watch？' })
-  const request = {
-    method: 'POST',
-    async *[Symbol.asyncIterator]() { yield Buffer.from(body) },
-  }
-  const reply = response()
-  await route.handler(request, reply)
-  assert.equal(reply.status, 200)
-  assert.equal(reply.json().answer, '因为这里要算一个值。')
-  assert.equal(reply.json().model, 'test-model')
-})
-
 function modelCatalogContext({ defaultSelection = { provider: 'default-provider', model: 'default-model' } } = {}) {
   const calls = []
   const ctx = {
@@ -483,7 +438,7 @@ function modelCatalogContext({ defaultSelection = { provider: 'default-provider'
           },
           async *stream(options) {
             calls.push(options)
-            yield { type: 'text-delta', text: '这是所选模型给出的回答。' }
+            yield { type: 'text-delta', text: JSON.stringify(deckInput()) }
           },
         }
       }
@@ -501,37 +456,35 @@ test('model catalog persists an explicit model and reasoning effort', async (t) 
   const { ctx, calls } = modelCatalogContext()
   const config = { dataDir }
 
-  const initial = await listAskModels(ctx, config)
+  const initial = await listLectureModels(ctx, config)
   assert.equal(initial.source, 'default')
   assert.equal(initial.current.model, 'default-model')
   assert.equal(initial.providers[0].models[0].reasoning[1].name, 'High')
 
-  const saved = await saveAskModelConfig(ctx, config, { provider: 'p1', model: 'm1', reasoningEffort: 'high' })
+  const saved = await saveLectureModelConfig(ctx, config, { provider: 'p1', model: 'm1', reasoningEffort: 'high' })
   assert.equal(saved.provider, 'p1')
   const stored = JSON.parse(await fs.readFile(path.join(dataDir, '.lecture-model.json'), 'utf8'))
   assert.equal(stored.reasoningEffort, 'high')
   assert.ok(stored.updatedAt)
 
-  const next = await listAskModels(ctx, config)
+  const next = await listLectureModels(ctx, config)
   assert.equal(next.source, 'saved')
   assert.equal(next.current.name, 'Model One')
   assert.equal(next.current.reasoningEffort, 'high')
 
-  const result = await answerLectureQuestion(ctx, config, {
-    subject: 'vue', lessonId: 'l1', slideIndex: 0, question: '再举个例子？',
-  })
-  assert.equal(result.model, 'm1')
+  const result = await generateLectureDeck(ctx, config, { subject: 'vue', lessonId: 'l1' })
+  assert.equal(result.lessonId, 'l1')
   assert.equal(calls[0].provider, 'p1')
   assert.equal(calls[0].model, 'm1')
   assert.equal(calls[0].reasoningEffort, 'high')
-  assert.equal(calls[0].maxTokens, 3000)
+  assert.equal(Array.isArray(calls[0].messages[0].content), true)
 
   await assert.rejects(
-    () => saveAskModelConfig(ctx, config, { provider: 'p1', model: 'm1', reasoningEffort: 'extreme' }),
+    () => saveLectureModelConfig(ctx, config, { provider: 'p1', model: 'm1', reasoningEffort: 'extreme' }),
     /不支持推理强度/,
   )
   await assert.rejects(
-    () => saveAskModelConfig(ctx, config, { provider: 'p1', model: 'missing', reasoningEffort: 'high' }),
+    () => saveLectureModelConfig(ctx, config, { provider: 'p1', model: 'missing', reasoningEffort: 'high' }),
     /不在 .* 的可用列表中/,
   )
 })
@@ -549,6 +502,7 @@ test('model route lists, saves and validates explicit model choices', async (t) 
   registerLectureRoutes(ctx, { dataDir })
   const route = routes.get(MODEL_ROUTE)
   assert.ok(route, 'model route should be registered')
+  assert.equal(routes.has('/dsh-learning-coach/api/lecture/ask'), false)
 
   const getReply = response()
   await route.handler({ method: 'GET' }, getReply)
@@ -568,45 +522,4 @@ test('model route lists, saves and validates explicit model choices', async (t) 
   const putReply = response()
   await route.handler({ method: 'PUT' }, putReply)
   assert.equal(putReply.status, 405)
-})
-
-test('empty answers surface model failures and missing selections clearly', async (t) => {
-  const { dataDir } = await fixture(t)
-  await saveLecture(dataDir, deckInput())
-  const errorCtx = {
-    get(name) {
-      if (name === 'llm') return {
-        async *stream() {
-          yield { type: 'finish', reason: { kind: 'error', failure: { code: 'QUOTA', message: 'quota exceeded' } } }
-        },
-      }
-      if (name === 'agentDefaultModel') return { currentSelection: () => ({ provider: 'p1', model: 'm1' }) }
-    },
-  }
-  await assert.rejects(
-    () => answerLectureQuestion(errorCtx, { dataDir }, { subject: 'vue', lessonId: 'l1', slideIndex: 0, question: '？' }),
-    /模型调用失败：quota exceeded/,
-  )
-
-  const truncatedCtx = {
-    get(name) {
-      if (name === 'llm') return {
-        async *stream() {
-          yield { type: 'reasoning-delta', text: '先分析问题，再组织回答。' }
-          yield { type: 'finish', reason: { kind: 'max-tokens' } }
-        },
-      }
-      if (name === 'agentDefaultModel') return { currentSelection: () => ({ provider: 'p1', model: 'm1' }) }
-    },
-  }
-  await assert.rejects(
-    () => answerLectureQuestion(truncatedCtx, { dataDir }, { subject: 'vue', lessonId: 'l1', slideIndex: 0, question: '？' }),
-    /maxTokens/,
-  )
-
-  const { ctx } = modelCatalogContext({ defaultSelection: {} })
-  await assert.rejects(
-    () => answerLectureQuestion(ctx, { dataDir }, { subject: 'vue', lessonId: 'l1', slideIndex: 0, question: '？' }),
-    /还没有选择提问模型/,
-  )
 })
