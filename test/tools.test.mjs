@@ -94,6 +94,7 @@ test('apply registers all tools and the coach skill', async (t) => {
     'learn_lesson_progress',
     'learn_note',
     'learn_plan_set',
+    'learn_probe',
     'learn_self_test',
     'learn_status',
     'learn_verify',
@@ -122,6 +123,63 @@ test('status guides an empty directory and then lists the subject', async (t) =>
   assert.match(detail, /4\. 组件拆分/)
   assert.match(detail, /自测：未运行或已失效/)
   assert.match(detail, /下一节（仅预览.*）：`l2` Explain it/)
+})
+
+test('probe gives a starting script and joins the next plan', async (t) => {
+  const h = await harness(t)
+  const guide = await h.text('learn_probe', { subject: 'vue' })
+  assert.match(guide, /3-5 个问题/)
+  assert.match(guide, /这个科目还没有计划/)
+
+  const recorded = await h.text('learn_probe', {
+    subject: 'vue',
+    summary: '会一点 ref，但说不清 computed 的缓存。',
+    held: ['ref 与模板绑定'],
+    gaps: ['computed 的惰性求值'],
+    confidence: 'medium',
+  })
+  assert.match(recorded, /计划尚未创建/)
+  const probePath = path.join(h.dataDir, 'vue', 'probe.json')
+  const pending = JSON.parse(await fs.readFile(probePath, 'utf8'))
+  assert.equal(pending.summary, '会一点 ref，但说不清 computed 的缓存。')
+  assert.equal(pending.method, 'probe')
+
+  await h.call('learn_plan_set', { subject: 'vue', plan: planInput() })
+  const plan = await readPlan(h.dataDir, 'vue')
+  assert.equal(plan.goal.baseline.summary, '会一点 ref，但说不清 computed 的缓存。')
+  assert.deepEqual(plan.goal.baseline.held, ['ref 与模板绑定'])
+  assert.equal(plan.goal.baseline.confidence, 'medium')
+  await assert.rejects(fs.access(probePath), /ENOENT/)
+
+  const status = await h.text('learn_status', { subject: 'vue' })
+  assert.match(status, /起点：会一点 ref/)
+  assert.match(status, /已会：ref 与模板绑定/)
+  assert.match(status, /待补：computed 的惰性求值/)
+})
+
+test('probe updates an existing plan and can be skipped', async (t) => {
+  const h = await harness(t)
+  await h.call('learn_plan_set', { subject: 'vue', plan: planInput() })
+  const before = await readPlan(h.dataDir, 'vue')
+
+  await h.text('learn_probe', {
+    subject: 'vue',
+    summary: '能写模板，组件通信还没底。',
+    held: ['模板语法'],
+    gaps: ['props 与 emit'],
+    confidence: 'high',
+  })
+  const after = await readPlan(h.dataDir, 'vue')
+  assert.equal(after.revision, before.revision + 1)
+  assert.equal(after.goal.baseline.summary, '能写模板，组件通信还没底。')
+  const log = await readLogTail(h.dataDir, 'vue', 4)
+  assert.ok(log.some((entry) => entry.event === 'probe'))
+
+  const skipped = await h.text('learn_probe', { subject: 'vue', skipped: true })
+  assert.match(skipped, /跳过探测/)
+  const final = await readPlan(h.dataDir, 'vue')
+  assert.equal(final.goal.baseline.skipped, true)
+  assert.equal(final.goal.baseline.summary, '')
 })
 
 test('plan_set guards revision and reports reopened lessons', async (t) => {

@@ -1,7 +1,7 @@
 {
   "name": "dsh-learning-coach",
-  "version": "0.9.9",
-  "description": "General learning coach for DSH: per-subject plans with runnable checks, oral evidence, and narrated slide lectures.",
+  "version": "0.10.0",
+  "description": "General learning coach for DSH: per-subject plans, starting-point probes, a knowledge map, runnable checks, oral evidence, and narrated slide lectures.",
   "type": "module",
   "main": "./lib/index.js",
   "exports": {
@@ -24,7 +24,7 @@
     "node": ">=22.19.0"
   },
   "scripts": {
-    "test": "node --test --test-isolation=none test/store.test.mjs test/verify.test.mjs test/tools.test.mjs test/skill.test.mjs test/config.test.mjs test/panel.test.mjs test/lecture.test.mjs"
+    "test": "node --test --test-isolation=none test/store.test.mjs test/verify.test.mjs test/tools.test.mjs test/skill.test.mjs test/config.test.mjs test/panel.test.mjs test/lecture.test.mjs test/knowledge.test.mjs"
   },
   "dsh": {
     "bundle": {

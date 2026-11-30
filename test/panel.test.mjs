@@ -316,6 +316,22 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(source.includes('ttsOpenSettings'), false)
   assert.equal(source.includes('lectureModelChange'), false)
 
+  // The panel can switch between the read-only dashboard and a knowledge map
+  // built from the plan. Nodes are clickable but never mutate learning state.
+  assert.equal(source.includes("KNOWLEDGE_ROUTE = '/dsh-learning-coach/api/knowledge'"), true)
+  assert.equal(source.includes('function useKnowledge'), true)
+  assert.equal(source.includes('function KnowledgeMap'), true)
+  assert.equal(source.includes("viewPanel: '面板'"), true)
+  assert.equal(source.includes("viewMap: '知识地图'"), true)
+  assert.equal(source.includes('dlc-viewSwitch'), true)
+  assert.equal(source.includes('dlc-mapStage'), true)
+  assert.equal(source.includes('dlc-mapDetail'), true)
+  assert.equal(source.includes('mapNeedsWork'), true)
+  assert.equal(source.includes('baselineMissing'), true)
+  assert.equal(source.includes('probePrompt'), true)
+  assert.equal(source.includes('onProbe: startProbe'), true)
+  assert.equal(source.includes('onOpenLesson: openLesson'), true)
+
   // Starting or reopening a session is a single workspace navigation. The
   // workspace's reveal closes this panel atomically; closing it beforehand
   // aborts the new navigation and leaves the Continue button looking dead.

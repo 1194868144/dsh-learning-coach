@@ -11,6 +11,16 @@ test('planning questions use the ask_user_question panel with custom replies', (
   assert.match(skill, /id:"goal"/)
 })
 
+test('new subjects start with a baseline probe instead of a self-reported level', () => {
+  assert.match(skill, /先探测起点/)
+  assert.match(skill, /先探测后规划/)
+  assert.match(skill, /learn_probe/)
+  assert.match(skill, /goal\.baseline/)
+  assert.match(skill, /probe\.json/)
+  assert.match(skill, /不打分、不评判/)
+  assert.match(skill, /探测结果要真的影响计划/)
+})
+
 test('practice and oral checks use single, multi, and custom-answer cards', () => {
   assert.match(skill, /小练习与口头验收：选项卡优先/)
   assert.match(skill, /multi_select:true/)

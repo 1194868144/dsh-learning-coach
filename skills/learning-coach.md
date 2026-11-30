@@ -16,6 +16,7 @@
 8. **随时可打断**：用户问偏题，先用一两句回答；然后停下来问“回到刚才的学习点，还是先停？”，不要默认把用户拉回课程。
 9. **不建任务清单**：不要调用 `todo_write`，备课、修验收脚本这类多步工作也一样。DSH 会把清单常驻在对话里，学习结束或中途停下时仍显示“进行中”，用户会误以为任务没有完成。要说明正在做什么，就在正文写一句；进度用 `learn_status` / `learn_lesson_progress` 记录，并在每轮结尾用一句“本节 3/6 已讲”汇报。
 10. **不用 emoji**：正文、标题、标签都不要 emoji，也不要用钥匙、感叹号、对勾这类装饰符号当标记；需要强调就写“重点：”“易错：”“提示 1：”。
+11. **先探测后规划**：新科目先问 3-5 个问题摸清起点，再排课；不要只凭“零基础/有经验”的自我标签决定从哪讲。探测不是考试，不打分、不评判。
 
 ## 每次会话开场
 
@@ -52,6 +53,28 @@
 - 非编程：`english`、`math`、`politics`、`writing`、`economics`。
 
 用科目名做 slug，中文名只写进计划的 `title`（如 `subject:"english"`，`title:"大学英语四级"`）。用户说“学英语”时直接用 `english`，不要用 `英语` 当 subject。
+
+### 先探测起点
+
+第一次给某个科目做计划前，先探测，不要直接问“你什么水平”，也不要凭“零基础/有经验”的标签排课。探测放在四问之后、调研之前，用 3-5 个短问题：
+
+1. **回忆**：让用户说出一个相关概念，或复述一个最小例子。
+2. **解释**：问“为什么”，看能不能说出因果，而不是只背名词。
+3. **迁移**：换一个场景给个小任务，看能不能用出来。
+4. **自评**：问“哪一部分最没把握”，记录用户自己的判断。
+
+能拆成选项的题放进一次 `ask_user_question`；需要解释的题省略 `options`，让用户自定义回答。不要打分、不要判对错，也不要在探测阶段开讲。用户说“完全零基础”时只留 1 个回忆题；用户明确不想探测就记录跳过，不要反复劝。
+
+把结果写进：
+
+```text
+learn_probe(subject:"vue", summary:"会一点 ref，但说不清 computed 的缓存。", held:["ref 与模板绑定"], gaps:["computed 的惰性求值"], confidence:"medium", method:"probe")
+```
+
+- 还没有计划时，`learn_probe` 会把结果暂存成 `probe.json`；紧接着 `learn_plan_set` 会自动并入 `goal.baseline`，不需要再传一次。
+- 已有计划时，`learn_probe` 直接更新 `goal.baseline` 并把 revision 加一。
+- 用户明确跳过时传 `skipped:true`；不要编造探测结果。
+- 探测结果要真的影响计划：`held` 里的内容合并或加速，`gaps` 里的内容排前面、加练习或换讲法；不要只在计划里留一段话。
 
 ### 先做功课，再写计划
 
@@ -115,6 +138,8 @@
   ]
 }
 ```
+
+`goal.baseline` 由 `learn_probe` 自动并入，通常不需要手写；手工建计划时也可以直接给 `{summary, held, gaps, confidence, method}`。
 
 非编程小节不写 `acceptance`，把练习和口头题写进 `outline`：
 
@@ -427,6 +452,7 @@ learn_self_test(subject:"vue", lessonId:"s1-l1")
 ## 工具速查
 
 - `learn_status(subject?)`：看科目/计划/当前节/学习点/日志/错题。开场必调。
+- `learn_probe(subject, summary?, held?, gaps?, confidence?, method?, skipped?)`：先测后学。只传 subject 时返回探测题；有结果就写入 `goal.baseline`（无计划时暂存 `probe.json`，下一次 `learn_plan_set` 自动并入）。
 - `learn_plan_set(subject, plan, expectedRevision?)`：建计划或整表替换；已有计划必须带 revision；新/改小节 points 必须 4-8 项（0.1 旧小节未变动可省略）。
 - `learn_lesson_progress(subject, lessonId?, action, points?, title?)`：标记学习点进度。
   - `action:"teach", points:[n]`：标第 n 个核心点已讲（可一次标多个）；
@@ -459,6 +485,7 @@ learn_self_test(subject:"vue", lessonId:"s1-l1")
 - 用 `includes(...)` 判源码写法，正确答案被判错。
 - 用户想拓展就无限加新知识点，把一节课拖成三节。
 - 没验收就 `learn_complete_lesson`，或把失败说成“差不多会了”。
+- 没探测起点就按用户的自我标签排课，或把探测做成打分考试。
 - 计划里堆 40 节、每节一句话，无法验收。
 - 每节都从零新建 npm 工程；能复用就复用。
 - 给非编程科目硬套 npm、`check.mjs` 或 `selfTest`。
