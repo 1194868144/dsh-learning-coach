@@ -167,7 +167,7 @@ test('client manifest and module loader contribution are complete', async () => 
         narration: '第一句讲这个。第二句补充一点，第三句给出结论。',
         body: ['第一段正文会随着旁白写出来。'],
         code: { lang: 'js', code: 'const a = 1' },
-        highlight: '第一段正文',
+        highlight: '第一句讲这个',
       },
       {
         id: 's2',
@@ -188,18 +188,30 @@ test('client manifest and module loader contribution are complete', async () => 
     assert.equal(node.until > node.at, true, `${node.id} needs a positive writing window`)
   }
   const firstPageCards = cardNodes.filter((node) => node.slideIndex === 0)
-  assert.deepEqual(Array.from(firstPageCards, (node) => node.id), ['s1:body-1', 's1:code'])
+  assert.deepEqual(Array.from(firstPageCards, (node) => node.id), ['s1:say-1', 's1:code'])
   assert.equal(firstPageCards[0].at < firstPageCards[1].at, true)
+  assert.equal(firstPageCards[0].text, '第一句讲这个。第二句补充一点，第三句给出结论。')
+  assert.equal(firstPageCards.some((node) => node.id.includes('body')), false)
   const windows = exported.__board.narrationWindows(deck.slides[0].narration, firstPageCards.length)
   assert.equal(windows[0].start, 0)
   assert.equal(windows.at(-1).end, 1)
   assert.equal(windows.every((window) => window.end > window.start), true)
 
+  // The board is the transcript, split into readable paragraphs that keep the
+  // narration text intact and are timed to the words being spoken.
+  const longNarration = '先看第一个判断。它决定这段逻辑是算出一个值。再看第二个判断。它决定要不要执行副作用。最后把两者合起来。就能选出正确的 API。判断完以后，还要检查数据从哪里来。以及值变了以后谁会跟着更新。'
+  const spoken = exported.__board.narrationParagraphs(longNarration)
+  assert.equal(spoken.length, 2)
+  assert.equal(spoken.map((part) => part.text).join(''), longNarration)
+  assert.equal(spoken[0].start, 0)
+  assert.equal(spoken.at(-1).end, 1)
+  assert.equal(spoken.every((part) => part.end > part.start), true)
+
   // No automatic circle around code. A page gets emphasis only when it names
   // one exact phrase, and that phrase lands on the matching node alone.
   assert.equal(cardNodes.every((node) => !node.key), true)
-  assert.equal(firstPageCards.filter((node) => node.highlight === '第一段正文').length, 1)
-  assert.equal(firstPageCards.find((node) => node.id === 's1:body-1').highlight, '第一段正文')
+  assert.equal(firstPageCards.filter((node) => node.highlight === '第一句讲这个').length, 1)
+  assert.equal(firstPageCards.find((node) => node.id === 's1:say-1').highlight, '第一句讲这个')
   assert.equal(firstPageCards.find((node) => node.id === 's1:code').highlight, '')
   const noInkBoard = exported.__board.buildBoard({ slides: [{ id: 'x', title: 'x', body: 'code here', code: { code: 'const x = 1' } }] })
   assert.equal(noInkBoard.nodes.every((node) => !node.highlight), true)

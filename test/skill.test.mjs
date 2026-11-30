@@ -46,10 +46,11 @@ test('coach hard-stops after every point and makes pausing a first-class choice'
   assert.match(skill, /节奏卡只当摆设/)
 })
 
-test('lectures separate screen text from spoken narration and embed practice', () => {
+test('lectures use spoken narration as board text and embed practice', () => {
   assert.match(skill, /## 讲义与发声播放/)
   assert.match(skill, /一页一个学习点/)
-  assert.match(skill, /`narration`：TTS 朗读稿，60-180 字，纯文本/)
+  assert.match(skill, /`narration`：TTS 朗读稿，也是画布上的主文本/)
+  assert.match(skill, /60-180 字/)
   assert.match(skill, /代码放 `code`/)
   assert.match(skill, /不要念答案/)
   assert.match(skill, /练习页答完或跳过才能继续/)

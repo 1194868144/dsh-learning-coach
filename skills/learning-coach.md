@@ -262,12 +262,12 @@ learn_plan_set(subject:"vue", expectedRevision:7, plan:{...})
 用户说“做成讲义”“听你讲”“播放”“分镜”“画布上讲”，或从面板点了“讲义”时，不要把聊天记录直接念一遍。先写一份结构化讲义，再由小米 MiMo TTS 朗读。
 
 - 先 `learn_status` 确认当前节和 4-8 个学习点；**一页一个学习点**。6 个点通常做 6-8 页（开头和收尾可各加一页），不要用 20 页把整节课塞满。
-- 每页把“看到的”和“听到的”分开：
-  - `body`：屏幕上的短讲义，2-4 段，一段一两句；可以是提纲，不要把口播稿整段贴上去。
-  - `narration`：TTS 朗读稿，60-180 字，纯文本；不要 Markdown、标题符号、括号注释或代码。代码含义用“第一行……第二行……”讲清楚。
-  - `code`：要展示的代码放这里，不要塞进 `narration`。
-  - `highlight`：可选，这一页唯一值得划重点的短语，必须逐字出现在 `body`、`bullets`、`code` 或 `steps` 的 `write` 里，最多 40 字。没有真正的重点就省略；**不要因为页面有代码就填**，画布不会自动圈代码。
-  - `steps`：可选，想让黑板像老师一步步写时用。3-6 步，每步 `{kind, say, write}`：`say` 是这一步说的 1-3 句，`write` 是说完后黑板上新增的短句或短行；`kind` 选 `question`、`explain`、`example`、`compare`、`conclusion`、`check`、`answer`。有 `steps` 时 `narration` 自动由所有 `say` 拼成，`body` 只作导出/回退文本，黑板不再生成 `body`/`bullets`/`code` 卡片。
+- 每页以“听到的”为主：
+  - `narration`：TTS 朗读稿，也是画布上的主文本。60-180 字，纯文本，写成完整、可读、能独立看懂的讲解；不要 Markdown、标题符号、括号注释或代码。代码含义用“第一行……第二行……”讲清楚。
+  - `body`：只作导出/兼容摘要，1-2 句，画布不展示；不要把关键内容只放在这里。
+  - `code`：要展示的代码放这里，不要塞进 `narration`；画布会把它作为辅助材料显示。
+  - `highlight`：可选，这一页唯一值得划重点的短语，必须逐字出现在 `narration`、`code` 或 `steps` 的 `write` 里，最多 40 字。没有真正的重点就省略；**不要因为页面有代码就填**，画布不会自动圈代码。
+  - `steps`：可选，只在用户明确要“板书/一步步写”时用。3-6 步，每步 `{kind, say, write}`：`say` 是这一步说的 1-3 句，`write` 是说完后黑板上新增的短句或短行；`kind` 选 `question`、`explain`、`example`、`compare`、`conclusion`、`check`、`answer`。有 `steps` 时 `narration` 自动由所有 `say` 拼成，画布显示 `write` 板书而不是完整口播稿；普通讲义不要用，否则“看到的”和“听到的”会再次分叉。
 - 讲解顺序：先给现象或问题，再给规则，再给一个小例子。每页只推进一个点，不要一页里从语法跳到原理再跳到项目。
 - 需要随堂检查时，给这一页加 `practice`：`question`、2-4 个 `options`、`answer`（必须与某个选项的文字完全相同）、`explanation`。`narration` 要朗读题干和选项，但**不要念答案**。
 - 保存用一次：
@@ -465,7 +465,7 @@ learn_self_test(subject:"vue", lessonId:"s1-l1")
   - 跳过：必须给 `reason`；
   - 有核心点没标已讲时，返回里会带提醒——先跟用户确认这些点真的过了再完成。
 - `learn_note(subject, lessonId?, kind, text)`：追加笔记/错题/卡点/想法。
-- `learn_lecture_save(subject, lessonId, title, slides)`：把一节课保存成可播放的 AI 发声讲义。一页一个学习点；`body` 是屏幕短讲义，`narration` 是 60-180 字纯文本口播稿，代码放 `code`；可选 `steps` 按“说一步、写一步”组织（每步 say + write，narration 自动拼接），可选 `highlight` 标一页唯一重点（逐字出现在 body/bullets/code/steps.write，最多 40 字），可选 `practice`（单选：question、2-4 个 options、answer 与正确选项文字完全一致、explanation）。
+- `learn_lecture_save(subject, lessonId, title, slides)`：把一节课保存成可播放的 AI 发声讲义。一页一个学习点；`narration` 是 60-180 字纯文本口播稿，也是画布主文本，代码放 `code`，`body` 只作导出摘要；可选 `steps` 按“说一步、写一步”组织（每步 say + write，narration 自动拼接；这是板书模式，普通讲义不要用），可选 `highlight` 标一页唯一重点（逐字出现在 narration/code/steps.write，最多 40 字），可选 `practice`（单选：question、2-4 个 options、answer 与正确选项文字完全一致、explanation）。
 - `ask_user_question(questions:[...])`：规划四问、计划确认、随堂练习、口头验收、每个点后的节奏卡、课后下一步都用它；每题带唯一的 `id`、`question`，`options` 放 2-4 个单选题选项，多选加 `multi_select:true`，开放题省略 `options` 让用户自定义回答。
 - `todo_write`：不要用。学习进度不是 DSH 任务清单，理由见核心原则 9。
 
@@ -474,7 +474,7 @@ learn_self_test(subject:"vue", lessonId:"s1-l1")
 - 一上来发 5000 字教程或完整项目代码。
 - 一次消息里讲完 4-8 个学习点，用户只能回“哦”。
 - 小练习答完就把下一个点的讲解一起发出去，节奏卡只当摆设。
-- 把整页 `body` 原样当 `narration`，让 TTS 念出 Markdown、代码或标题符号。
+- 把 `body` 当画布主文本，或把带 Markdown、代码、标题符号的 `body` 原样塞进 `narration` 让 TTS 念出来；画布和耳机都应以干净的 `narration` 为准。
 - 一页讲义塞三个学习点，或在聊天里把整份讲义再贴一遍。
 - 练习页把答案标在选项上，或在朗读稿里直接念出答案。
 - 生成讲义就当成“这一节学完了”，跳过验收或 `learn_complete_lesson`。
