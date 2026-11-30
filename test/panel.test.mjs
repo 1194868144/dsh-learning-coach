@@ -217,6 +217,20 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(nextBoardRatio(0.2, 4, true), 0.985)
   assert.equal(nextBoardRatio(0.9, 1, false), 1)
 
+  // Playout telemetry is reported in 85 ms batches. The final batch can land
+  // a few frames before the decoded total, so exact equality would leave the
+  // transport "playing" at 99.9% forever.
+  const audioCompletion = exported.__board.audioCompletion
+  assert.equal(audioCompletion({ total: 10, streaming: false }, 9.95, 0), true)
+  assert.equal(audioCompletion({ total: 10, streaming: false }, 9.7, 0), false)
+  assert.equal(audioCompletion({ total: 10, streaming: true }, 9.95, 0), false)
+  assert.equal(audioCompletion({ total: 10, streaming: true }, 9.95, 5_000), true)
+  assert.equal(audioCompletion(null, 0, 10_000), false)
+  assert.equal(source.includes('audioCompletion(clock, playedSeconds, idleMs)'), true)
+  assert.equal(source.includes('if (busy && !clock && idleMs > 15_000)'), true)
+  assert.equal(source.includes('finishedIndexRef.current === index'), true)
+  assert.equal(source.includes('ttsStalled'), true)
+
   // The exercise is written on the board at the end of the page, not in a
   // modal card, so its node must reserve room for question + options + answer.
   const practice = board.nodes.find((node) => node.kind === 'practice')
