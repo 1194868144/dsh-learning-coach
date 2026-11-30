@@ -59,17 +59,24 @@ test('a hanging data-dir request is aborted and rejects before the caller gives 
   let settled = false
   let busy = true
   const started = Date.now()
+  const attempt = (async () => {
+    try {
+      await request(hangingFetch, { timeoutMs: 50 })
+    } finally {
+      // Mirror DataDirSettings.submit(): the busy flag only clears when
+      // the request promise settles.
+      busy = false
+    }
+    settled = true
+  })()
+  // Watchdog: without the fix the request never settles. Turn that hang into
+  // a bounded assertion failure instead of a stuck test process.
+  const watchdog = new Promise((_, reject) => {
+    setTimeout(() => reject(new Error('request was never aborted: it hung past the watchdog')), 1000)
+  })
+  watchdog.catch(() => {}) // avoid unhandled rejection if the request wins
   await assert.rejects(
-    (async () => {
-      try {
-        await request(hangingFetch, { timeoutMs: 50 })
-      } finally {
-        // Mirror DataDirSettings.submit(): the busy flag only clears when
-        // the request promise settles.
-        busy = false
-      }
-      settled = true
-    })(),
+    Promise.race([attempt, watchdog]),
     (error) => error instanceof Error,
   )
   const elapsed = Date.now() - started
