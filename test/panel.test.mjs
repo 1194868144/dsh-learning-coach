@@ -268,6 +268,17 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(source.includes("askYou: '你问'"), true)
   assert.equal(source.includes("askYou: 'You asked'"), true)
 
+  // Starting or reopening a session is a single workspace navigation. The
+  // workspace's reveal closes this panel atomically; closing it beforehand
+  // aborts the new navigation and leaves the Continue button looking dead.
+  const openChat = source.slice(source.indexOf('const openChat = React.useCallback'), source.indexOf('const openChatPanel = React.useCallback'))
+  assert.equal(openChat.includes("workspace.startSession(undefined, { prompt, whenDraftExists: 'append' })"), true)
+  assert.equal(openChat.includes('selectPanel'), false)
+  assert.equal(openChat.includes("t('sessionStartFailed')"), true)
+  const openChatPanelStart = source.indexOf('const openChatPanel = React.useCallback')
+  const openChatPanel = source.slice(openChatPanelStart, source.indexOf('const current = data?.current?.lesson', openChatPanelStart))
+  assert.match(openChatPanel, /workspace\.openSession\(sessionId\);\s*return;/)
+
   // Resuming a paused page speaks from the current clause to the end of
   // the page, not from the first sentence again.
   const suffix = exported.__board.narrationSuffix
