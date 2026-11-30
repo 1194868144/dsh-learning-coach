@@ -140,6 +140,25 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.deepEqual(Array.from(exported.inject), ['slots', 'locale'])
   assert.equal(typeof exported.apply, 'function')
 
+  // Applying the client must actually contribute the settings page, not only
+  // mention it in source. The fake slot host records every registration.
+  const registrations = []
+  exported.apply({
+    effect() { return () => {} },
+    locale: { register() {}, bind() { return (key) => key } },
+    inject() {},
+    slots: {
+      inject(_slot, register) { register() },
+      register(options, component) { registrations.push({ options, component }); return () => {} },
+    },
+  })
+  const settingsSection = registrations.find((entry) => entry.options.name === 'settings.section')
+  assert.equal(settingsSection?.options.id, 'learning-panel')
+  assert.equal(typeof settingsSection?.component, 'function')
+  const settingsIcon = registrations.find((entry) => entry.options.name === 'settings.section.icon')
+  assert.equal(settingsIcon?.options.id, 'learning-panel')
+  assert.equal(typeof settingsIcon?.component, 'function')
+
   const deck = {
     slides: [
       {
@@ -267,6 +286,21 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(source.includes('askHistoryPage'), true)
   assert.equal(source.includes("askYou: '你问'"), true)
   assert.equal(source.includes("askYou: 'You asked'"), true)
+
+  // Lecture model and voice settings live in the DSH settings page, not in
+  // the classroom chrome. The forms are embedded, so they do not draw their
+  // own modal/backdrop or capture Escape.
+  assert.equal(source.includes('function LearningSettings'), true)
+  assert.equal(source.includes("register('settings.section', { id: 'learning-panel'"), true)
+  assert.equal(source.includes("register('settings.section.icon', { id: 'learning-panel'"), true)
+  assert.equal(source.includes("settingsNav: '学习面板设置'"), true)
+  assert.equal(source.includes('h(SpeechSettings, { t, onSaved: setConfig })'), true)
+  assert.equal(source.includes('h(ModelSettings, { t })'), true)
+  assert.equal(source.includes('showSettings'), false)
+  assert.equal(source.includes('showModel'), false)
+  assert.equal(source.includes('dlc-ttsBackdrop'), false)
+  assert.equal(source.includes('ttsOpenSettings'), false)
+  assert.equal(source.includes('lectureModelChange'), false)
 
   // Starting or reopening a session is a single workspace navigation. The
   // workspace's reveal closes this panel atomically; closing it beforehand
