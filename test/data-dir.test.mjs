@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import test from 'node:test'
+import test, { mock } from 'node:test'
 
 import {
   DataDirError,
@@ -10,6 +10,7 @@ import {
   createDataDirHandler,
   displayPath,
   normalizeDataDir,
+  prepareTargetDirectory,
   readDataDirStatus,
 } from '../lib/data-dir.js'
 import { normalizePlan, savePlan } from '../lib/store.js'
@@ -56,6 +57,26 @@ test('normalizeDataDir expands ~ and rejects roots, home and empty values', () =
   assert.throws(() => normalizeDataDir(os.homedir()), /主目录/)
 })
 
+test('creating a target never mkdirs its parent', async (t) => {
+  const parent = await tempDir(t, 'lc-data-parent-')
+  const target = path.join(parent, 'learning')
+  const calls = []
+  const original = fs.mkdir
+  const spy = mock.method(fs, 'mkdir', async (value, options) => {
+    calls.push(value)
+    return original(value, options)
+  })
+  t.after(() => spy.mock.restore())
+
+  const result = await prepareTargetDirectory(target)
+
+  assert.equal(result.existed, false)
+  // Creating the parent first is what fails with EPERM on Windows when the
+  // target is directly under a drive root (E:\学习 -> parent E:\).
+  assert.deepEqual(calls, [target])
+  await fs.access(path.join(target))
+})
+
 test('changing dataDir copies plans and keys but skips the speech cache', async (t) => {
   const source = await tempDir(t, 'lc-data-source-')
   const parent = await tempDir(t, 'lc-data-target-')
@@ -81,6 +102,33 @@ test('changing dataDir copies plans and keys but skips the speech cache', async 
   await fs.access(path.join(target, 'lectures', 'l1.json'))
   await assert.rejects(fs.access(path.join(target, '.tts-cache')))
   await fs.access(path.join(source, 'vue', 'plan.json'))
+})
+
+test('copying avoids fs.cp on the destination root that Node 24.21 rejects', async (t) => {
+  const source = await tempDir(t, 'lc-data-source-')
+  const parent = await tempDir(t, 'lc-data-target-')
+  const target = path.join(parent, 'learning')
+  await makePlan(source)
+
+  const calls = []
+  const original = fs.cp
+  const spy = mock.method(fs, 'cp', async (from, to, options) => {
+    calls.push({ from, to })
+    return original(from, to, options)
+  })
+  t.after(() => spy.mock.restore())
+
+  await changeDataDir(fakeContext(fakeEditor()), { dataDir: source }, { dataDir: target })
+
+  assert.ok(calls.length > 0)
+  // Node 24.21 raises ERR_FS_CP_EEXIST when cp() is handed an existing target
+  // root, so the destination must always be a child that does not exist yet.
+  assert.ok(!calls.some((call) => call.from === source && call.to === target))
+  for (const call of calls) {
+    assert.equal(path.dirname(call.from), source)
+    assert.equal(path.dirname(call.to), target)
+  }
+  await fs.access(path.join(target, 'vue', 'plan.json'))
 })
 
 test('an existing data directory requires confirmation and is adopted without overwrite', async (t) => {
