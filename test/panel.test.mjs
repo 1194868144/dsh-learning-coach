@@ -160,22 +160,6 @@ test('client manifest and module loader contribution are complete', async () => 
     ],
   }
   const board = exported.__board.buildBoard(deck)
-  const answerBoard = exported.__board.buildAnswerBoard(board, {
-    title: '为什么要用 computed',
-    summary: '它是派生值，不是副作用。',
-    bullets: ['getter 保持纯函数'],
-    code: { lang: 'js', code: 'const done = computed(() => list.filter(Boolean))' },
-    highlight: '派生值',
-  }, 0)
-  const baseTitle = board.nodes.find((node) => node.id === 's1:title')
-  const scratchTitle = answerBoard.nodes.find((node) => node.id === 'scratch:title')
-  const nextTitle = board.nodes.find((node) => node.id === 's2:title')
-  const shiftedNextTitle = answerBoard.nodes.find((node) => node.id === 's2:title')
-  assert.equal(scratchTitle.scratch, true)
-  assert.equal(scratchTitle.x > baseTitle.x, true)
-  assert.equal(shiftedNextTitle.x > nextTitle.x, true)
-  assert.equal(answerBoard.nodes.some((node) => node.id === 'scratch:code'), true)
-  assert.equal(answerBoard.links.some((link) => link.id === 'scratch:link'), true)
   assert.equal(board.nodes.some((node) => node.scratch), false)
 
   const cardNodes = board.nodes.filter((node) => node.kind !== 'title')
@@ -243,7 +227,10 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(source.includes('onClick: () => goTo'), false)
   assert.equal(source.includes('ArrowRight'), false)
   assert.equal(source.includes('fromRatio: here'), true)
-  assert.equal(source.includes('dimmed: started && node.slideIndex !== index'), true)
+  // Only the page being taught is on the board. Future pages must not leak
+  // their text (even faintly) while the student is still on an earlier page.
+  assert.equal(source.includes('dimmed: false'), true)
+  assert.equal(source.includes('visible: node.slideIndex === index && revealed.has(node.id)'), true)
   assert.equal(source.includes('.dlc-bnode.is-in.is-dim'), true)
   assert.equal(source.includes('MODEL_ROUTE'), true)
   assert.equal(source.includes('function ModelSettings'), true)
@@ -252,15 +239,18 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(source.includes('dlc-modelPill'), false)
   assert.equal(source.includes('loadModelInfo'), false)
   assert.equal(source.includes('使用 DSH 当前默认模型'), false)
-  // P0 in-class questions pause the player, write a temporary board beside the
-  // current page, and leave the saved lecture untouched.
+  // P0 in-class questions pause the player, answer inside the small window,
+  // and leave both the board and the saved lecture untouched.
   assert.equal(source.includes("ASK_ROUTE = '/dsh-learning-coach/api/lecture/ask'"), true)
-  assert.equal(source.includes('function buildAnswerBoard'), true)
+  assert.equal(source.includes('function buildAnswerBoard'), false)
+  assert.equal(source.includes('scratch:'), false)
+  assert.equal(source.includes('keepScratch'), false)
   assert.equal(source.includes('dlc-askPanel'), true)
   assert.equal(source.includes('dlc-dockAsk'), true)
+  assert.equal(source.includes('dlc-askAnswer'), true)
+  assert.equal(source.includes('askAnswer.summary'), true)
   assert.equal(source.includes('askQuestion'), true)
   assert.equal(source.includes('askOpen'), true)
-  assert.equal(source.includes('keepScratch: true'), true)
   // The request needs the lesson id, not the slide id.
   assert.equal(source.includes('lessonId: current?.id'), true)
   // The old portrait Q&A drawer must stay gone.

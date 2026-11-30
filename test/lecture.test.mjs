@@ -562,6 +562,11 @@ test('in-class answers are grounded on the page and sent as typed content', asyn
   assert.match(calls[0].messages[0].content[0].text, /这一页的练习/)
   assert.match(calls[0].messages[0].content[0].text, /选项：/)
   assert.match(calls[0].messages[0].content[0].text, /两个都必须/)
+  assert.match(calls[0].messages[0].content[0].text, /禁止整句复用/)
+  assert.match(calls[0].messages[0].content[0].text, /第二句必须给出一个背景中没有的类比、反例或具体场景/)
+  assert.match(calls[0].messages[0].content[0].text, /连续照抄背景原文不得超过 12 个字/)
+  assert.match(calls[0].messages[0].content[0].text, /至少一个背景中没有的补充/)
+  assert.match(calls[0].messages[0].content[0].text, /不要逐句翻译讲义/)
   assert.equal(calls[0].maxTokens >= 3000, true)
 
   await assert.rejects(
