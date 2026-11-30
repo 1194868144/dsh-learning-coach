@@ -5,10 +5,12 @@ import path from 'node:path'
 import test from 'node:test'
 
 import {
+  ASK_ROUTE,
   DEFAULT_VOICE,
   LECTURE_ROUTE,
   MODEL_ROUTE,
   PROGRESS_ROUTE,
+  answerLectureQuestion,
   generateLectureDeck,
   listLectureModels,
   saveLectureModelConfig,
@@ -413,7 +415,10 @@ test('teaching steps derive narration and validate say/write', () => {
   })), /1-12 步/)
 })
 
-function modelCatalogContext({ defaultSelection = { provider: 'default-provider', model: 'default-model' } } = {}) {
+function modelCatalogContext({
+  defaultSelection = { provider: 'default-provider', model: 'default-model' },
+  streamText = () => JSON.stringify(deckInput()),
+} = {}) {
   const calls = []
   const ctx = {
     get(name) {
@@ -438,7 +443,7 @@ function modelCatalogContext({ defaultSelection = { provider: 'default-provider'
           },
           async *stream(options) {
             calls.push(options)
-            yield { type: 'text-delta', text: JSON.stringify(deckInput()) }
+            yield { type: 'text-delta', text: streamText(options) }
           },
         }
       }
@@ -502,7 +507,7 @@ test('model route lists, saves and validates explicit model choices', async (t) 
   registerLectureRoutes(ctx, { dataDir })
   const route = routes.get(MODEL_ROUTE)
   assert.ok(route, 'model route should be registered')
-  assert.equal(routes.has('/dsh-learning-coach/api/lecture/ask'), false)
+  assert.equal(routes.has('/dsh-learning-coach/api/lecture/ask'), true)
 
   const getReply = response()
   await route.handler({ method: 'GET' }, getReply)
@@ -522,4 +527,83 @@ test('model route lists, saves and validates explicit model choices', async (t) 
   const putReply = response()
   await route.handler({ method: 'PUT' }, putReply)
   assert.equal(putReply.status, 405)
+})
+
+function answerPayload() {
+  return {
+    title: 'computed 为什么能缓存',
+    summary: 'computed 的 getter 是纯函数，Vue 会追踪它读到的响应式依赖。依赖没变就直接复用上次结果。',
+    bullets: ['getter 只负责算，不负责改', '依赖变化才重新计算'],
+    code: { lang: 'js', code: 'const done = computed(() => todos.value.filter((todo) => todo.done))' },
+    highlight: '依赖变化才重新计算',
+  }
+}
+
+test('in-class answers are grounded on the page and sent as typed content', async (t) => {
+  const { dataDir } = await fixture(t)
+  await saveLecture(dataDir, deckInput())
+  const { ctx, calls } = modelCatalogContext({
+    streamText: () => '```json\n' + JSON.stringify({ answer: answerPayload() }) + '\n```',
+  })
+  const answer = await answerLectureQuestion(ctx, { dataDir }, {
+    subject: 'vue',
+    lessonId: 'l1',
+    slideIndex: 1,
+    question: 'computed 为什么能缓存？',
+  })
+  assert.equal(answer.title, 'computed 为什么能缓存')
+  assert.equal(answer.bullets.length, 2)
+  assert.equal(answer.highlight, '依赖变化才重新计算')
+  assert.equal(calls.length, 1)
+  assert.equal(Array.isArray(calls[0].messages[0].content), true)
+  assert.equal(calls[0].messages[0].content[0].type, 'text')
+  assert.match(calls[0].messages[0].content[0].text, /computed 为什么能缓存/)
+  assert.match(calls[0].messages[0].content[0].text, /computed 还是 watch/)
+  assert.match(calls[0].messages[0].content[0].text, /这一页的练习/)
+  assert.match(calls[0].messages[0].content[0].text, /选项：/)
+  assert.match(calls[0].messages[0].content[0].text, /两个都必须/)
+  assert.equal(calls[0].maxTokens >= 3000, true)
+
+  await assert.rejects(
+    () => answerLectureQuestion(ctx, { dataDir }, { subject: 'vue', lessonId: 'l1', slideIndex: 9, question: '越界？' }),
+    /这一页不存在/,
+  )
+})
+
+test('ask route answers POST and rejects other methods', async (t) => {
+  const { dataDir } = await fixture(t)
+  await saveLecture(dataDir, deckInput())
+  const { ctx } = modelCatalogContext({
+    streamText: () => JSON.stringify({ answer: answerPayload() }),
+  })
+  const routes = new Map()
+  ctx.inject = (names, callback) => {
+    callback({
+      effect(run) { run() },
+      webServer: { register(route) { routes.set(route.path, route) } },
+    })
+  }
+  registerLectureRoutes(ctx, { dataDir })
+  const route = routes.get(ASK_ROUTE)
+  assert.ok(route, 'ask route should be registered')
+
+  const body = JSON.stringify({
+    subject: 'vue',
+    lessonId: 'l1',
+    slideIndex: 0,
+    question: '为什么不是 watch？',
+  })
+  const postReply = response()
+  await route.handler({
+    method: 'POST',
+    async *[Symbol.asyncIterator]() { yield Buffer.from(body) },
+  }, postReply)
+  assert.equal(postReply.status, 200)
+  assert.equal(postReply.json().ok, true)
+  assert.equal(postReply.json().answer.title, 'computed 为什么能缓存')
+
+  const getReply = response()
+  await route.handler({ method: 'GET' }, getReply)
+  assert.equal(getReply.status, 405)
+  assert.equal(getReply.headers.allow, 'POST')
 })

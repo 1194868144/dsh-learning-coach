@@ -160,6 +160,24 @@ test('client manifest and module loader contribution are complete', async () => 
     ],
   }
   const board = exported.__board.buildBoard(deck)
+  const answerBoard = exported.__board.buildAnswerBoard(board, {
+    title: '为什么要用 computed',
+    summary: '它是派生值，不是副作用。',
+    bullets: ['getter 保持纯函数'],
+    code: { lang: 'js', code: 'const done = computed(() => list.filter(Boolean))' },
+    highlight: '派生值',
+  }, 0)
+  const baseTitle = board.nodes.find((node) => node.id === 's1:title')
+  const scratchTitle = answerBoard.nodes.find((node) => node.id === 'scratch:title')
+  const nextTitle = board.nodes.find((node) => node.id === 's2:title')
+  const shiftedNextTitle = answerBoard.nodes.find((node) => node.id === 's2:title')
+  assert.equal(scratchTitle.scratch, true)
+  assert.equal(scratchTitle.x > baseTitle.x, true)
+  assert.equal(shiftedNextTitle.x > nextTitle.x, true)
+  assert.equal(answerBoard.nodes.some((node) => node.id === 'scratch:code'), true)
+  assert.equal(answerBoard.links.some((link) => link.id === 'scratch:link'), true)
+  assert.equal(board.nodes.some((node) => node.scratch), false)
+
   const cardNodes = board.nodes.filter((node) => node.kind !== 'title')
   assert.equal(cardNodes.length, 4)
   for (const node of cardNodes) {
@@ -234,10 +252,20 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(source.includes('dlc-modelPill'), false)
   assert.equal(source.includes('loadModelInfo'), false)
   assert.equal(source.includes('使用 DSH 当前默认模型'), false)
-  // In-class questions were removed on purpose; keep the panel lecture-only.
-  assert.equal(source.includes('ASK_ROUTE'), false)
+  // P0 in-class questions pause the player, write a temporary board beside the
+  // current page, and leave the saved lecture untouched.
+  assert.equal(source.includes("ASK_ROUTE = '/dsh-learning-coach/api/lecture/ask'"), true)
+  assert.equal(source.includes('function buildAnswerBoard'), true)
+  assert.equal(source.includes('dlc-askPanel'), true)
+  assert.equal(source.includes('dlc-dockAsk'), true)
+  assert.equal(source.includes('askQuestion'), true)
+  assert.equal(source.includes('askOpen'), true)
+  assert.equal(source.includes('keepScratch: true'), true)
+  // The request needs the lesson id, not the slide id.
+  assert.equal(source.includes('lessonId: current?.id'), true)
+  // The old portrait Q&A drawer must stay gone.
   assert.equal(source.includes('dlc-qa'), false)
-  assert.equal(source.includes('askQuestion'), false)
+  assert.equal(source.includes('pauseForQuestion'), false)
 
   // Resuming a paused page speaks from the current clause to the end of
   // the page, not from the first sentence again.
