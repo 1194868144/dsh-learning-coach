@@ -230,7 +230,9 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(source.includes('MODEL_ROUTE'), true)
   assert.equal(source.includes('function ModelSettings'), true)
   assert.equal(source.includes('provider: form.provider, model: form.model, reasoningEffort: form.effort'), true)
-  assert.equal(source.includes('className: \'dlc-ghostButton dlc-modelPill\''), true)
+  // Model choice is a generation/recovery setting, not classroom chrome.
+  assert.equal(source.includes('dlc-modelPill'), false)
+  assert.equal(source.includes('loadModelInfo'), false)
   assert.equal(source.includes('使用 DSH 当前默认模型'), false)
   // In-class questions were removed on purpose; keep the panel lecture-only.
   assert.equal(source.includes('ASK_ROUTE'), false)
