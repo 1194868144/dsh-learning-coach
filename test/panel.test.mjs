@@ -256,6 +256,17 @@ test('client manifest and module loader contribution are complete', async () => 
   // The old portrait Q&A drawer must stay gone.
   assert.equal(source.includes('dlc-qa'), false)
   assert.equal(source.includes('pauseForQuestion'), false)
+  // The in-class history is session-only: it survives page changes, caps at
+  // 20 entries, and is cleared when a lecture deck is loaded again.
+  assert.equal(source.includes('const [askHistory, setAskHistory]'), true)
+  assert.equal(source.includes('const [askHistoryOpen, setAskHistoryOpen]'), true)
+  assert.equal(source.includes('setAskHistory((old) => [entry, ...old].slice(0, 20))'), true)
+  assert.equal(source.includes('setAskHistory([])'), true)
+  assert.equal(source.includes('askAnswer.question || askText'), true)
+  assert.equal(source.includes('showHistoryEntry'), true)
+  assert.equal(source.includes('askHistoryPage'), true)
+  assert.equal(source.includes("askYou: '你问'"), true)
+  assert.equal(source.includes("askYou: 'You asked'"), true)
 
   // Resuming a paused page speaks from the current clause to the end of
   // the page, not from the first sentence again.
