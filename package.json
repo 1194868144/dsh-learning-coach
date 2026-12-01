@@ -1,6 +1,6 @@
 {
   "name": "dsh-learning-coach",
-  "version": "0.11.3",
+  "version": "0.12.0",
   "description": "General learning coach for DSH: per-subject plans, starting-point probes, a knowledge map, runnable checks, oral evidence, and narrated slide lectures.",
   "type": "module",
   "main": "./lib/index.js",

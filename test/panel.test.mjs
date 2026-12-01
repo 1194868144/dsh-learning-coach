@@ -122,6 +122,23 @@ test('week activity counts distinct local days since Monday', () => {
   assert.equal(activeDaysThisWeek(entries, now), 2)
 })
 
+test('overview keeps the full journal and every readable plan for the workspace', async (t) => {
+  const { dataDir } = await fixture(t)
+  const now = new Date(2026, 10, 25, 12, 0, 0)
+  await appendLog(dataDir, 'vue', { event: 'mistake', kind: 'mistake', lessonId: 'l2', text: 'old but important', ts: new Date(2026, 10, 1, 8).toISOString() })
+  for (let index = 0; index < 30; index += 1) {
+    await appendLog(dataDir, 'vue', { event: 'note', text: `note ${index}`, ts: new Date(2026, 10, 25, 8, index).toISOString() })
+  }
+  const result = await buildOverview({ dataDir }, 'vue', now)
+  assert.equal(result.recent.length, 24)
+  assert.equal(result.journal.length, 33)
+  assert.equal(result.journal.some((entry) => entry.event === 'mistake' && entry.text === 'old but important'), true)
+  assert.equal(result.plans.length, 1)
+  assert.equal(result.plans[0].subject, 'vue')
+  assert.equal(result.plans[0].goal.summary, 'Build a panel')
+  assert.equal(result.plans[0].stages.length, 2)
+})
+
 test('client manifest and module loader contribution are complete', async () => {
   const manifest = JSON.parse(await fs.readFile(new URL('../package.json', import.meta.url), 'utf8'))
   assert.equal(manifest.exports['./client'], './lib/client.js')
@@ -139,6 +156,39 @@ test('client manifest and module loader contribution are complete', async () => 
   const exported = definition.factory(() => ({ createElement: () => null }))
   assert.deepEqual(Array.from(exported.inject), ['slots', 'locale'])
   assert.equal(typeof exported.apply, 'function')
+
+  // The redesigned pages read directly from the plan; these helpers must stay
+  // deterministic and must not invent completion or study time.
+  assert.equal(typeof exported.__ui.nextLearningPoint, 'function')
+  const lesson = { points: ['one', 'two', 'three'], learnedPoints: [1, 2] }
+  const nextPoint = exported.__ui.nextLearningPoint(lesson)
+  assert.equal(nextPoint.index, 2)
+  assert.equal(nextPoint.text, 'three')
+  assert.equal(nextPoint.done, 2)
+  assert.deepEqual({ ...exported.__ui.heroTitleParts('computed 与 watch') }, { lead: 'computed', rest: 'watch', connector: '&' })
+  assert.deepEqual({ ...exported.__ui.heroTitleParts('Arrays') }, { lead: 'Arrays', rest: '', connector: '' })
+  assert.equal(exported.__ui.lessonBrief({ outline: '目标: 分清值与事。 内容: computed、watch 的细节。' }), '分清值与事。')
+  assert.equal(exported.__ui.lessonBrief({ outline: '用连续内存讲清数组的代价。' }), '用连续内存讲清数组的代价。')
+  assert.equal(exported.__ui.lessonMark('cs-core'), 'CS')
+  assert.equal(exported.__ui.lessonMark('vue'), 'VUE')
+  assert.deepEqual({ ...exported.__ui.planProgress({
+    stages: [{ lessons: [{ status: 'done' }, { status: 'todo' }, { status: 'skipped' }] }],
+  }) }, { total: 3, done: 1, percent: 33 })
+  assert.equal(exported.__ui.allPlanLessons({ stages: [{ lessons: [{ id: 'a' }, { id: 'b' }] }] }).length, 2)
+  assert.equal(source.includes('function LearningHome'), true)
+  assert.equal(source.includes('function LearningPlan'), true)
+  assert.equal(source.includes('function LearningNotes'), true)
+  assert.equal(source.includes("homeNav: '学习首页'"), true)
+  assert.equal(source.includes("planNav: '学习计划'"), true)
+  assert.equal(source.includes("notesNav: '错题与笔记'"), true)
+  assert.equal(source.includes('dlc-homeHero'), true)
+  assert.equal(source.includes('dlc-mainNav'), true)
+  assert.equal(source.includes('data.journal || data.recent'), true)
+  assert.equal(source.includes('noteRecordingShort'), true)
+  assert.equal(source.includes('noteRecordingTitle'), true)
+  assert.equal(source.includes('noteRecordingHint'), true)
+  assert.equal(source.includes('dlc-homeNoteHint'), true)
+  assert.equal(source.includes('dlc-recordHint'), true)
 
   // Applying the client must actually contribute the settings page, not only
   // mention it in source. The fake slot host records every registration.
