@@ -327,7 +327,8 @@ test('client manifest and module loader contribution are complete', async () => 
   // pausing mid-page or resuming a lesson never paints what is still ahead.
   assert.equal(source.includes('const past = node.slideIndex < index;'), true)
   assert.equal(source.includes('visible: (past || node.slideIndex === index) && revealed.has(node.id)'), true)
-  assert.equal(source.includes('dimmed: past'), true)
+  assert.equal(source.includes('dimmed: past'), false, 'taught pages must not be faded')
+  assert.equal(source.includes('dimmed: false'), true)
   assert.equal(source.includes('.dlc-bnode.is-in.is-dim'), true)
   assert.equal(source.includes('MODEL_ROUTE'), true)
   assert.equal(source.includes('function ModelSettings'), true)
@@ -521,4 +522,21 @@ test('lecture resumes where it stopped and never leaks unspoken pages', async ()
   const loadDeck = source.slice(source.indexOf('const resume = readLectureResume('), source.indexOf('setIndex(resumePage);'))
   assert.ok(loadDeck.includes('buildBoard(deck)'), 'restore must build the board from the fetched deck')
   assert.equal(loadDeck.includes('&& board)'), false, 'restore must not be gated on the previous render board')
+})
+
+test('pausing or leaving reports the stop point, not only page completion', async () => {
+  const source = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+
+  // The player used to report only when a page played to the end, so pausing
+  // mid-page (the most common way to stop) never reached the plan at all.
+  const toggle = source.slice(source.indexOf('const toggle = React.useCallback'), source.indexOf('const chooseAnswer = React.useCallback'))
+  assert.ok(toggle.includes('reportRef.current('), 'pausing must report the position reached')
+
+  const escape = source.slice(source.indexOf("if (event.key === 'Escape')"), source.indexOf('const tag = event.target?.tagName'))
+  assert.ok(escape.includes('reportRef.current('), 'leaving the player must report too')
+
+  // And the report must carry the real playhead, not a hardcoded 1.0 — else
+  // stopping 10% into a page would claim the page was fully taught.
+  assert.ok(source.includes('reportRef.current(currentSlide, 1)'), 'page completion reports fully')
+  assert.ok(source.includes('reportRef.current(state.deck?.slides?.[index], ratioRef.current)'), 'pause/leave report the actual playhead')
 })
