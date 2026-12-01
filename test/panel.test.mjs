@@ -481,20 +481,44 @@ test('lecture entry points open the player instead of a new chat session', async
 
 test('lecture resumes where it stopped and never leaks unspoken pages', async () => {
   const source = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+  let definition
+  vm.runInNewContext(source, {
+    console,
+    window: { __ModuleLoader__: { load(value) { definition = value } } },
+  }, { filename: 'client.js' })
+  const exported = definition.factory(() => ({ createElement: () => null }))
+  const { taughtNodeIds } = exported.__ui
+  assert.equal(typeof taughtNodeIds, 'function', 'restore logic must be testable')
 
-  // Resume state is persisted per subject+lesson and read back on load.
-  assert.ok(source.includes('dlc:lecture-resume:'), 'resume point must be persisted')
-  assert.ok(source.includes('readLectureResume('), 'player must read the resume point')
-  assert.ok(source.includes('writeLectureResume('), 'player must save the resume point')
+  // Board laid out like a real 3-page deck: page 0 nodes at 0.05/0.5,
+  // page 1 at 0.05/0.5, page 2 at 0.05/0.5.
+  const board = {
+    nodes: [
+      { id: 'p0-a', slideIndex: 0, at: 0.05 },
+      { id: 'p0-b', slideIndex: 0, at: 0.5 },
+      { id: 'p1-a', slideIndex: 1, at: 0.05 },
+      { id: 'p1-b', slideIndex: 1, at: 0.5 },
+      { id: 'p2-a', slideIndex: 2, at: 0.05 },
+      { id: 'p2-b', slideIndex: 2, at: 0.5 },
+    ],
+  }
 
-  // On restore we reveal only pages strictly before the resume page, plus the
-  // already-spoken part of it. Nothing ahead may be painted.
-  const restore = source.slice(
-    source.indexOf('const resume = readLectureResume('),
-    source.indexOf('setIndex(resumePage);'),
-  )
-  assert.ok(restore.length > 0, 'restore block must exist')
-  assert.ok(restore.includes('node.slideIndex < resumePage'), 'only past pages are restored as taught')
-  assert.equal(restore.includes('node.slideIndex > resumePage'), false, 'future pages must never be restored')
-  assert.ok(restore.includes('node.at <= resumeRatio + 0.015'), 'partial page restores only up to the stop point')
+  // Stopped 10% into page 1: page 0 fully written, page 1's first node written,
+  // page 1's second node and all of page 2 must stay hidden.
+  const resumed = taughtNodeIds(board, 1, 0.1)
+  assert.deepEqual([...resumed].sort(), ['p0-a', 'p0-b', 'p1-a'])
+
+  // Far into page 1: both of its nodes are written, page 2 still untouched.
+  const deep = taughtNodeIds(board, 1, 0.9)
+  assert.deepEqual([...deep].sort(), ['p0-a', 'p0-b', 'p1-a', 'p1-b'])
+  assert.equal(deep.has('p2-a'), false, 'the page ahead must never be painted')
+
+  // Fresh lesson: nothing is pre-written.
+  assert.deepEqual([...taughtNodeIds(board, 0, 0)].sort(), [])
+
+  // The restore must not depend on the stale render-time board, which is null
+  // on the first load — that bug made resume silently a no-op.
+  const loadDeck = source.slice(source.indexOf('const resume = readLectureResume('), source.indexOf('setIndex(resumePage);'))
+  assert.ok(loadDeck.includes('buildBoard(deck)'), 'restore must build the board from the fetched deck')
+  assert.equal(loadDeck.includes('&& board)'), false, 'restore must not be gated on the previous render board')
 })
