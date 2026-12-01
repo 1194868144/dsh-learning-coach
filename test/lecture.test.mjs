@@ -24,6 +24,7 @@ import {
   clearLectureProgress,
   createLectureHandler,
   createLecturePlayHandler,
+  pointsCoveredAt,
   createLectureProgressHandler,
   createTtsConfigHandler,
   lecturePath,
@@ -727,4 +728,67 @@ test('a deck saved without covers leaves progress untouched, not wrong', async (
   const body = JSON.parse(r.body)
   assert.equal(body.learned.length, 0, 'no covers means no claimed points')
   assert.equal(body.completed, false, 'an unlabeled deck must not complete the lesson')
+})
+
+test('coverage is derived from play position, not from model-supplied covers', async (t) => {
+  const { dataDir } = await fixture(t)
+  // Save a deck whose pages declare nothing — exactly what the model produced
+  // in the field, and exactly what used to leave every lesson at 0%.
+  const unlabeled = deckInput()
+  unlabeled.slides = Array.from({ length: 8 }, (_, index) => ({
+    id: `s${index + 1}`,
+    title: `page ${index + 1}`,
+    body: `第 ${index + 1} 页的摘要。`,
+    narration: '这一页讲解一个学习点，内容足够长以便通过校验。',
+  }))
+  await saveLecture(dataDir, unlabeled)
+
+  const handler = createLecturePlayHandler({ dataDir })
+  const play = async (payload) => {
+    const r = response()
+    await handler(jsonRequest({ subject: 'vue', lessonId: 'l1', ...payload }), r)
+    return JSON.parse(r.body)
+  }
+
+  // A page still being spoken covers nothing yet.
+  const midway = await play({ pageIndex: 3, ratio: 0.4 })
+  assert.deepEqual(midway.coveredPoints, [1, 2], '4 of 8 pages done = 2 of 4 points')
+
+  // Finishing page 4 covers the first half.
+  const half = await play({ pageIndex: 3, ratio: 1 })
+  assert.deepEqual(half.coveredPoints, [1, 2])
+
+  // Finishing the deck covers everything and completes the lesson.
+  const all = await play({ pageIndex: 7, ratio: 1, done: true })
+  assert.deepEqual(all.coveredPoints, [1, 2, 3, 4])
+  assert.equal(all.completed, true)
+
+  const overview = await buildOverview({ dataDir }, 'vue')
+  assert.equal(overview.progress.percent, 100)
+})
+
+test('pointsCoveredAt is monotonic and respects explicit covers', () => {
+  const deck = { slides: Array.from({ length: 8 }, () => ({})) }
+  assert.deepEqual(pointsCoveredAt(deck, 6, 0, 0), [], 'page 1 half-played covers nothing')
+  assert.deepEqual(pointsCoveredAt(deck, 6, 0, 1), [1])
+  assert.deepEqual(pointsCoveredAt(deck, 6, 3, 1), [1, 2, 3])
+  assert.deepEqual(pointsCoveredAt(deck, 6, 7, 1), [1, 2, 3, 4, 5, 6])
+  // Never regresses as the player advances.
+  for (let page = 1; page < 8; page += 1) {
+    const previous = pointsCoveredAt(deck, 6, page - 1, 1)
+    const next = pointsCoveredAt(deck, 6, page, 1)
+    assert.ok(next.length >= previous.length)
+  }
+  // An author that did label a page wins over the positional guess.
+  assert.deepEqual(pointsCoveredAt({ slides: [{ covers: [5] }] }, 6, 0, 0), [5])
+})
+
+test('a half-played lesson is never marked done', async (t) => {
+  const { dataDir } = await fixture(t)
+  const handler = createLecturePlayHandler({ dataDir })
+  const r = response()
+  await handler(jsonRequest({ subject: 'vue', lessonId: 'l1', pageIndex: 1, ratio: 1, done: true }), r)
+  const body = JSON.parse(r.body)
+  assert.equal(body.completed, false)
+  assert.equal((await readPlan(dataDir, 'vue')).stages[0].lessons[0].status, 'todo')
 })

@@ -322,10 +322,12 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(source.includes('onClick: () => goTo'), false)
   assert.equal(source.includes('ArrowRight'), false)
   assert.equal(source.includes('fromRatio: here'), true)
-  // Only the page being taught is on the board. Future pages must not leak
-  // their text (even faintly) while the student is still on an earlier page.
-  assert.equal(source.includes('dimmed: false'), true)
-  assert.equal(source.includes('visible: node.slideIndex === index && revealed.has(node.id)'), true)
+  // Taught pages stay on the board (a chalkboard accumulates), but a page only
+  // appears once it has actually been spoken: `revealed` is what gates it, so
+  // pausing mid-page or resuming a lesson never paints what is still ahead.
+  assert.equal(source.includes('const past = node.slideIndex < index;'), true)
+  assert.equal(source.includes('visible: (past || node.slideIndex === index) && revealed.has(node.id)'), true)
+  assert.equal(source.includes('dimmed: past'), true)
   assert.equal(source.includes('.dlc-bnode.is-in.is-dim'), true)
   assert.equal(source.includes('MODEL_ROUTE'), true)
   assert.equal(source.includes('function ModelSettings'), true)
@@ -475,4 +477,24 @@ test('lecture entry points open the player instead of a new chat session', async
   assert.ok(source.includes('setLectureLessonId'), 'player must accept a pinned lesson')
   assert.ok(source.includes("'/dsh-learning-coach/api/lecture/play'"), 'player must report progress back')
   assert.ok(source.includes('covers'), 'slides must carry explicit point coverage')
+})
+
+test('lecture resumes where it stopped and never leaks unspoken pages', async () => {
+  const source = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+
+  // Resume state is persisted per subject+lesson and read back on load.
+  assert.ok(source.includes('dlc:lecture-resume:'), 'resume point must be persisted')
+  assert.ok(source.includes('readLectureResume('), 'player must read the resume point')
+  assert.ok(source.includes('writeLectureResume('), 'player must save the resume point')
+
+  // On restore we reveal only pages strictly before the resume page, plus the
+  // already-spoken part of it. Nothing ahead may be painted.
+  const restore = source.slice(
+    source.indexOf('const resume = readLectureResume('),
+    source.indexOf('setIndex(resumePage);'),
+  )
+  assert.ok(restore.length > 0, 'restore block must exist')
+  assert.ok(restore.includes('node.slideIndex < resumePage'), 'only past pages are restored as taught')
+  assert.equal(restore.includes('node.slideIndex > resumePage'), false, 'future pages must never be restored')
+  assert.ok(restore.includes('node.at <= resumeRatio + 0.015'), 'partial page restores only up to the stop point')
 })
