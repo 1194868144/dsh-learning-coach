@@ -9,6 +9,7 @@ import {
   DEFAULT_VOICE,
   LECTURE_ROUTE,
   MODEL_ROUTE,
+  PLAY_ROUTE,
   PROGRESS_ROUTE,
   answerLectureQuestion,
   generateLectureDeck,
@@ -22,6 +23,7 @@ import {
   XIAOMI_TOKEN_BASE_URL,
   clearLectureProgress,
   createLectureHandler,
+  createLecturePlayHandler,
   createLectureProgressHandler,
   createTtsConfigHandler,
   lecturePath,
@@ -37,7 +39,8 @@ import {
   synthesizeSpeech,
   writeLectureProgress,
 } from '../lib/lecture.js'
-import { normalizePlan, savePlan } from '../lib/store.js'
+import { normalizePlan, readPlan, savePlan } from '../lib/store.js'
+import { buildOverview } from '../lib/overview.js'
 
 async function fixture(t) {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lc-lecture-'))
@@ -611,4 +614,117 @@ test('ask route answers POST and rejects other methods', async (t) => {
   await route.handler({ method: 'GET' }, getReply)
   assert.equal(getReply.status, 405)
   assert.equal(getReply.headers.allow, 'POST')
+})
+
+/** A POST request whose body is the given JSON payload. */
+function jsonRequest(payload) {
+  const text = JSON.stringify(payload)
+  return {
+    method: 'POST',
+    async *[Symbol.asyncIterator]() { yield Buffer.from(text) },
+  }
+}
+
+test('playing a slide writes lesson progress back into the plan', async (t) => {
+  const { dataDir } = await fixture(t)
+  const handler = createLecturePlayHandler({ dataDir })
+
+  // Page 1 of a real deck teaches no point (intro), page 2 teaches point 1.
+  const first = response()
+  await handler(jsonRequest({ subject: 'vue', lessonId: 'l1', points: [] }), first)
+  assert.equal(first.status, 200)
+  assert.deepEqual(JSON.parse(first.body).learned, [])
+  assert.equal(JSON.parse(first.body).changed, false)
+
+  const second = response()
+  await handler(jsonRequest({ subject: 'vue', lessonId: 'l1', points: [1, 2] }), second)
+  const body2 = JSON.parse(second.body)
+  assert.equal(body2.ok, true)
+  assert.equal(body2.changed, true)
+  assert.deepEqual(body2.learned, [1, 2])
+  assert.equal(body2.completed, false)
+
+  // The plan on disk must carry the coverage the panel reads.
+  const plan = await readPlan(dataDir, 'vue')
+  assert.deepEqual(plan.stages[0].lessons[0].progress.learnedPoints, [1, 2])
+  assert.equal(plan.stages[0].lessons[0].status, 'todo')
+})
+
+test('a partly played lesson is not marked done', async (t) => {
+  const { dataDir } = await fixture(t)
+  const handler = createLecturePlayHandler({ dataDir })
+
+  const partial = response()
+  await handler(jsonRequest({ subject: 'vue', lessonId: 'l1', points: [1], done: true }), partial)
+  const body = JSON.parse(partial.body)
+  assert.equal(body.completed, false, 'half-covered lesson must stay todo')
+  assert.equal((await readPlan(dataDir, 'vue')).stages[0].lessons[0].status, 'todo')
+})
+
+test('finishing every point completes the lesson and moves the overview percent', async (t) => {
+  const { dataDir } = await fixture(t)
+  const handler = createLecturePlayHandler({ dataDir })
+
+  for (const points of [[1], [2], [3], [4]]) {
+    const r = response()
+    await handler(jsonRequest({ subject: 'vue', lessonId: 'l1', points }), r)
+    assert.equal(r.status, 200)
+  }
+  // All points covered but not explicitly finished yet: still todo.
+  assert.equal((await readPlan(dataDir, 'vue')).stages[0].lessons[0].status, 'todo')
+
+  const done = response()
+  await handler(jsonRequest({ subject: 'vue', lessonId: 'l1', done: true }), done)
+  assert.equal(JSON.parse(done.body).completed, true)
+
+  const plan = await readPlan(dataDir, 'vue')
+  assert.equal(plan.stages[0].lessons[0].status, 'done')
+
+  const overview = await buildOverview({ dataDir }, 'vue')
+  assert.equal(overview.progress.percent, 100)
+  assert.equal(overview.progress.done, 1)
+})
+
+test('play rejects an out-of-range point without corrupting the plan', async (t) => {
+  const { dataDir } = await fixture(t)
+  const handler = createLecturePlayHandler({ dataDir })
+  const r = response()
+  await handler(jsonRequest({ subject: 'vue', lessonId: 'l1', points: [99] }), r)
+  const body = JSON.parse(r.body)
+  assert.deepEqual(body.unknown, [99])
+  assert.deepEqual(body.learned, [])
+  assert.equal((await readPlan(dataDir, 'vue')).stages[0].lessons[0].progress, undefined)
+})
+
+test('generation prompt tells the model to label point coverage', async (t) => {
+  const { dataDir } = await fixture(t)
+  let seen = ''
+  const ctx = {
+    get(name) {
+      if (name === 'llm') {
+        return {
+          async *stream(options) {
+            seen = JSON.stringify(options.messages ?? options)
+            yield { type: 'text-delta', text: JSON.stringify(deckInput()) }
+          },
+        }
+      }
+      if (name === 'agentDefaultModel') {
+        return { currentSelection: () => ({ provider: 'p', model: 'm', reasoningEffort: 'high' }) }
+      }
+      return null
+    },
+  }
+  await generateLectureDeck(ctx, { dataDir }, { subject: 'vue', lessonId: 'l1' })
+  assert.ok(seen.includes('covers'), 'prompt must ask for covers so progress can be written back')
+})
+
+test('a deck saved without covers leaves progress untouched, not wrong', async (t) => {
+  const { dataDir } = await fixture(t)
+  const handler = createLecturePlayHandler({ dataDir })
+  const r = response()
+  await handler(jsonRequest({ subject: 'vue', lessonId: 'l1', points: [], done: true }), r)
+  const body = JSON.parse(r.body)
+  assert.equal(body.learned.length, 0, 'no covers means no claimed points')
+  assert.equal(body.completed, false, 'an unlabeled deck must not complete the lesson')
 })

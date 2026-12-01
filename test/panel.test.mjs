@@ -388,6 +388,13 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(source.includes('dlc-viewSwitch'), true)
   assert.equal(source.includes('dlc-mapStage'), true)
   assert.equal(source.includes('dlc-mapDetail'), true)
+  // The map uses the page grid instead of a clipped horizontal strip; stage
+  // titles wrap in full so later stages cannot lose their headings.
+  assert.equal(source.includes("className: 'dlc-page dlc-mapPage'"), true)
+  assert.equal(source.includes('.dlc-mapPage .dlc-mapCanvas{display:grid'), true)
+  assert.equal(source.includes('.dlc-mapPage .dlc-mapStageHead strong{'), true)
+  assert.equal(source.includes('white-space:normal;overflow:visible;text-overflow:clip'), true)
+  assert.equal(source.includes('overflow-wrap:anywhere'), true)
   assert.equal(source.includes('mapNeedsWork'), true)
   assert.equal(source.includes('baselineMissing'), true)
   assert.equal(source.includes('probePrompt'), true)
@@ -441,4 +448,31 @@ test('client manifest and module loader contribution are complete', async () => 
   const stepLinks = stepBoard.links.filter((link) => link.from === 'teach:title')
   assert.equal(stepLinks.length, 0)
   assert.equal(exported.__board.stepWindows(stepDeck.slides[0].steps).at(-1).end, 1)
+})
+
+test('lecture entry points open the player instead of a new chat session', async () => {
+  const source = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+
+  // Both "继续学习" and the knowledge map's "去这一节" used to call
+  // openChat -> workspace.startSession, which turned every lesson into a
+  // one-question-at-a-time chat. Assert the *entry* wiring no longer does
+  // that — openChat still exists for plan creation and probes.
+  const openLessonBody = source.slice(
+    source.indexOf('const openLesson = React.useCallback'),
+    source.indexOf('const startProbe = React.useCallback'),
+  )
+  assert.ok(openLessonBody.length > 0, 'openLesson must still exist')
+  assert.equal(openLessonBody.includes('openChat'), false, 'openLesson must not open a chat session')
+  assert.ok(openLessonBody.includes('openLessonLecture'), 'openLesson must open the player')
+
+  const openSessionBody = source.slice(
+    source.indexOf('const openSession = React.useCallback'),
+    source.indexOf('const createPlan = React.useCallback'),
+  )
+  assert.ok(openSessionBody.includes('openLessonLecture'), 'continue-learning must open the player')
+
+  // The player needs a pinned lesson and writes progress back.
+  assert.ok(source.includes('setLectureLessonId'), 'player must accept a pinned lesson')
+  assert.ok(source.includes("'/dsh-learning-coach/api/lecture/play'"), 'player must report progress back')
+  assert.ok(source.includes('covers'), 'slides must carry explicit point coverage')
 })
