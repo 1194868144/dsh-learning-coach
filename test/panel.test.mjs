@@ -555,3 +555,13 @@ test('pausing or leaving reports the stop point, not only page completion', asyn
   assert.ok(source.includes('reportRef.current(currentSlide, 1)'), 'page completion reports fully')
   assert.ok(source.includes('reportRef.current(state.deck?.slides?.[index], ratioRef.current)'), 'pause/leave report the actual playhead')
 })
+
+test('home reflects lecture progress without a manual refresh', async () => {
+  const source = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+  // The knowledge map reloads on every visit but the home page read its
+  // snapshot once on mount. So lecture progress showed up in the map while
+  // home stayed at 0/6 — a silent data-channel split, not a caching bug.
+  assert.ok(source.includes('onProgressRefresh: load'), 'player must be wired to the overview loader')
+  assert.ok(source.includes('onProgressRefresh(data?.subject, true)'), 'refresh must be quiet, no spinner on page turn')
+  assert.ok(source.includes('response?.ok && typeof onProgressRefresh'), 'refresh only fires after the server accepts the write')
+})
