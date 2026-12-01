@@ -340,7 +340,14 @@ test('findLesson defaults to the first todo and validates ids', () => {
 
   plan.stages[0].lessons[0].status = 'done'
   assert.equal(currentLesson(plan).lesson.id, 'l2')
-  assert.deepEqual(progress(plan), { total: 3, done: 1, skipped: 0, remaining: 2 })
+  // percent now follows point coverage, not finished-lesson count.
+  const stats = progress(plan)
+  assert.equal(stats.total, 3)
+  assert.equal(stats.done, 1)
+  assert.equal(stats.skipped, 0)
+  assert.equal(stats.remaining, 2)
+  assert.ok(stats.pointsTotal > 0)
+  assert.equal(stats.percent, Math.round((stats.pointsLearned / stats.pointsTotal) * 100))
 })
 
 test('withLock serializes work per key', async () => {

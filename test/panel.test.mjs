@@ -74,7 +74,13 @@ test('overview exposes only the current stage missing-point warnings', async (t)
   const result = await buildOverview({ dataDir })
   assert.equal(result.subject, 'vue')
   assert.equal(result.plan.title, 'Vue panel fixture')
-  assert.deepEqual(result.progress, { total: 4, done: 1, skipped: 0, remaining: 3, percent: 25 })
+  assert.equal(result.progress.total, 4)
+  assert.equal(result.progress.done, 1)
+  assert.equal(result.progress.skipped, 0)
+  assert.equal(result.progress.remaining, 3)
+  // Percent is point-based: the fixture's finished lesson contributes all its
+  // points, the in-progress ones only what was actually learned.
+  assert.equal(result.progress.percent, Math.round((result.progress.pointsLearned / result.progress.pointsTotal) * 100))
   assert.equal(result.current.lesson.id, 'l2')
   assert.deepEqual(result.pendingPoints, [{ id: 'l3', title: 'Needs points' }])
   assert.equal(result.recent.length, 2)
@@ -171,9 +177,18 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(exported.__ui.lessonBrief({ outline: '用连续内存讲清数组的代价。' }), '用连续内存讲清数组的代价。')
   assert.equal(exported.__ui.lessonMark('cs-core'), 'CS')
   assert.equal(exported.__ui.lessonMark('vue'), 'VUE')
+  // No points declared anywhere: percent falls back to lesson count.
   assert.deepEqual({ ...exported.__ui.planProgress({
     stages: [{ lessons: [{ status: 'done' }, { status: 'todo' }, { status: 'skipped' }] }],
-  }) }, { total: 3, done: 1, percent: 33 })
+  }) }, { total: 3, done: 1, skipped: 1, pointsTotal: 0, pointsLearned: 0, percent: 67 })
+
+  // With points, coverage drives the percentage instead of the lesson count.
+  assert.equal(exported.__ui.planProgress({
+    stages: [{ lessons: [
+      { status: 'todo', points: ['a', 'b', 'c', 'd'], learnedPoints: [1, 2] },
+      { status: 'done', points: ['e', 'f'] },
+    ] }],
+  }).percent, 67)
   assert.equal(exported.__ui.allPlanLessons({ stages: [{ lessons: [{ id: 'a' }, { id: 'b' }] }] }).length, 2)
   assert.equal(source.includes('function LearningHome'), true)
   assert.equal(source.includes('function LearningPlan'), true)
