@@ -564,4 +564,6 @@ test('home reflects lecture progress without a manual refresh', async () => {
   assert.ok(source.includes('onProgressRefresh: load'), 'player must be wired to the overview loader')
   assert.ok(source.includes('onProgressRefresh(data?.subject, true)'), 'refresh must be quiet, no spinner on page turn')
   assert.ok(source.includes('response?.ok && typeof onProgressRefresh'), 'refresh only fires after the server accepts the write')
+  // Guard against a stale async hop overwriting a freshly switched lesson.
+  assert.ok(source.includes('serialAtPost !== deckSerial.current'), 'stale lesson write must not clobber the new one')
 })
