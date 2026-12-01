@@ -12,6 +12,7 @@ import {
   currentLesson,
   findLesson,
   formatLogEntry,
+  nextLessonOf,
   listSubjects,
   logPath,
   markPointLearned,
@@ -367,4 +368,17 @@ test('withLock serializes work per key', async () => {
   ])
   assert.deepEqual(order.slice(0, 2), ['a1-start', 'b'])
   assert.deepEqual(order.slice(2), ['a1-end', 'a2'])
+})
+
+test('nextLessonOf walks plan order across stages, returns null at the end', () => {
+  const plan = {
+    stages: [
+      { lessons: [{ id: 's1-l1' }, { id: 's1-l2' }] },
+      { lessons: [{ id: 's2-l1' }] },
+    ],
+  }
+  assert.equal(nextLessonOf(plan, 's1-l1').lesson.id, 's1-l2')
+  assert.equal(nextLessonOf(plan, 's1-l2').lesson.id, 's2-l1', 'crosses stage')
+  assert.equal(nextLessonOf(plan, 's2-l1'), null)
+  assert.equal(nextLessonOf(plan, 'missing'), null)
 })

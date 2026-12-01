@@ -25,6 +25,7 @@ import {
   createLectureHandler,
   createLecturePlayHandler,
   pointsCoveredAt,
+  relatedContext,
   createLectureProgressHandler,
   createTtsConfigHandler,
   lecturePath,
@@ -791,4 +792,73 @@ test('a half-played lesson is never marked done', async (t) => {
   const body = JSON.parse(r.body)
   assert.equal(body.completed, false)
   assert.equal((await readPlan(dataDir, 'vue')).stages[0].lessons[0].status, 'todo')
+})
+
+/* ---------- Next-lesson carry-over ---------- */
+
+test('relatedContext: brief carry-over on stage-adjacent lessons', () => {
+  const prev = { id: 's1-l1', points: ['数组连续存放', '随机访问'] }
+  const next = { id: 's1-l2', points: ['栈 LIFO', '队列 FIFO'] }
+  const deck = { title: '数组与链表', slides: [{ narration: '开场' }, { narration: '收束' }] }
+  const r = relatedContext({ previousLesson: prev, previousDeck: deck, nextLesson: next })
+  assert.equal(r.tier, 'brief')
+  assert.ok(r.prompt.includes('上一节衔接'))
+  assert.ok(r.prompt.includes('数组与链表'))
+  assert.ok(r.prompt.includes('数组连续存放'))
+})
+
+test('relatedContext: escalates to detailed when vocabulary actually overlaps', () => {
+  const prev = { id: 's1-l1', points: ['数组与链表的内存代价', '随机访问 O1 的来源', '链表指针关系'] }
+  const next = { id: 's1-l2', points: ['链表的内存代价与指针关系比较', '数组与链表的随机访问 O1 差异'] }
+  const deck = { title: 't', slides: [{ narration: '开场' }, { narration: '收束总结' }] }
+  const r = relatedContext({ previousLesson: prev, previousDeck: deck, nextLesson: next })
+  assert.equal(r.tier, 'detailed')
+  assert.ok(r.prompt.includes('收束'))
+})
+
+test('relatedContext: nothing to carry when previous deck missing', () => {
+  const r = relatedContext({ previousLesson: { id: 'a', points: [] }, previousDeck: null, nextLesson: { id: 'b', points: [] } })
+  assert.equal(r.tier, 'none')
+  assert.equal(r.prompt, '')
+})
+
+test('relatedContext: distinct stages without vocabulary tie stay quiet', () => {
+  const prev = { id: 's1-l1', points: ['Java 变量与类型'] }
+  const next = { id: 's2-l4', points: ['TCP 三次握手'] }
+  const deck = { title: 't', slides: [{ narration: 'ok' }] }
+  const r = relatedContext({ previousLesson: prev, previousDeck: deck, nextLesson: next })
+  assert.equal(r.tier, 'none')
+  assert.equal(r.prompt, '')
+})
+
+test('generateLectureDeck: forward fromLessonId injects bridging text', async (t) => {
+  const { dataDir } = await fixture(t)
+  // Add l2 into the fixture's plan on disk so findLesson can locate it. The
+  // fixture deliberately keeps l1 minimal; we extend it per-test rather than
+  // grow the shared fixture and break old assertions about l2-not-existing.
+  const stored = JSON.parse(await fs.readFile(path.join(dataDir, 'vue', 'plan.json'), 'utf8'))
+  stored.stages[0].lessons.push({
+    id: 'l2', title: 'Computed watch', status: 'todo',
+    points: ['derived cache updating', 'watch persistence', 'watch triggers'],
+  })
+  await fs.writeFile(path.join(dataDir, 'vue', 'plan.json'), JSON.stringify(stored))
+
+  await saveLecture(dataDir, deckInput())
+  let captured = ''
+  const ctx = {
+    get(name) {
+      if (name === 'llm') {
+        return {
+          async *stream(options) {
+            captured = JSON.stringify(options.messages)
+            yield { type: 'text-delta', text: JSON.stringify({ ...deckInput(), lessonId: 'l2', title: 'Computed watch' }) }
+          },
+        }
+      }
+      if (name === 'agentDefaultModel') return { currentSelection: () => ({ provider: 'p', model: 'm' }) }
+      return null
+    },
+  }
+  await generateLectureDeck(ctx, { dataDir }, { subject: 'vue', lessonId: 'l2', fromLessonId: 'l1' })
+  assert.ok(captured.includes('上一节衔接'), 'bridging block must appear in the prompt')
 })
