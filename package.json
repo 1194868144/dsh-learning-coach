@@ -24,7 +24,7 @@
     "node": ">=22.19.0"
   },
   "scripts": {
-    "test": "node --test --test-isolation=none test/store.test.mjs test/verify.test.mjs test/tools.test.mjs test/skill.test.mjs test/config.test.mjs test/panel.test.mjs test/lecture.test.mjs test/knowledge.test.mjs test/data-dir.test.mjs test/data-dir-client.test.mjs test/model-settings.test.mjs test/lecture-model-guidance.test.mjs test/prerequisites.test.mjs test/review.test.mjs test/mistake.test.mjs test/robustness.test.mjs test/panel-api.test.mjs test/syntax.test.mjs test/lecture-view.test.mjs test/code-overflow.test.mjs"
+    "test": "node --test --test-isolation=none test/store.test.mjs test/verify.test.mjs test/tools.test.mjs test/skill.test.mjs test/config.test.mjs test/panel.test.mjs test/lecture.test.mjs test/knowledge.test.mjs test/data-dir.test.mjs test/data-dir-client.test.mjs test/model-settings.test.mjs test/lecture-model-guidance.test.mjs test/prerequisites.test.mjs test/review.test.mjs test/mistake.test.mjs test/robustness.test.mjs test/panel-api.test.mjs test/syntax.test.mjs test/lecture-view.test.mjs test/code-overflow.test.mjs test/figure.test.mjs test/figure-parity.test.mjs"
   },
   "dsh": {
     "bundle": {
