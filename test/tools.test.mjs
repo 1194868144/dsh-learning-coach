@@ -95,6 +95,7 @@ test('apply registers all tools and the coach skill', async (t) => {
     'learn_note',
     'learn_plan_set',
     'learn_probe',
+    'learn_review',
     'learn_self_test',
     'learn_status',
     'learn_verify',
