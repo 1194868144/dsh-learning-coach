@@ -106,3 +106,71 @@ test('the model card surfaces per-provider catalog errors', async () => {
   assert.match(source, /form\.errors/, 'ModelSettings must keep the server-reported errors')
   assert.match(source, /lectureModelProviderErrors/, 'the card must render those errors with a label')
 })
+
+/**
+ * Reported defect (customer, v0.13.0): the 讲义模型 card showed
+ * `读取模型列表失败（HTTP 404）` while the provider picker stayed empty, so the
+ * learner could not tell a missing API key from a broken plugin.
+ *
+ * A 404 on this route is not a provider problem. The card renders from the
+ * browser bundle, so it can outlive the server-side module generation that
+ * registers /api/lecture/model — an upgrade that was not followed by a full
+ * DSH restart reproduces exactly this. The card must also survive the host's
+ * wiring race (section mounts before routes are mounted), and when the route
+ * really is absent it must say what to do instead of echoing "HTTP 404".
+ *
+ * The retry budget is asserted by call count: three attempts total, so the
+ * fix cannot silently degrade into a single request again.
+ */
+
+test('a 404 from the model route is retried before it is reported', async () => {
+  const exported = await loadClient()
+  const loadModelCatalog = exported.__model.loadModelCatalog
+  assert.equal(typeof loadModelCatalog, 'function',
+    '__model.loadModelCatalog must be exported for regression tests')
+
+  const calls = []
+  const fakeFetch = async (url) => {
+    calls.push(url)
+    return { status: 404, ok: false, async text() { return '' } }
+  }
+  await assert.rejects(
+    () => loadModelCatalog(fakeFetch, { failed: '读取模型列表失败', stale: '插件服务端没生效' }, { sleep: async () => {} }),
+    (error) => {
+      assert.match(error.message, /读取模型列表失败/)
+      assert.match(error.message, /404/)
+      assert.match(error.message, /插件服务端没生效/, 'an absent route must explain how to fix it')
+      return true
+    },
+  )
+  assert.equal(calls.length, 3, 'the card must retry the host wiring race before reporting')
+})
+
+test('a 404 that clears on retry never reaches the learner', async () => {
+  const exported = await loadClient()
+  const loadModelCatalog = exported.__model.loadModelCatalog
+  let attempt = 0
+  const fakeFetch = async () => {
+    attempt += 1
+    if (attempt === 1) return { status: 404, ok: false, async text() { return '' } }
+    const payload = { ok: true, providers: [{ id: 'p1', models: [{ id: 'm1' }] }], errors: [] }
+    return { status: 200, ok: true, async text() { return JSON.stringify(payload) } }
+  }
+  const body = await loadModelCatalog(fakeFetch, { failed: '读取模型列表失败', stale: 'x' }, { sleep: async () => {} })
+  assert.equal(body.providers[0].id, 'p1')
+  assert.equal(attempt, 2)
+})
+
+test('a server-reported model error still reaches the learner verbatim', async () => {
+  const exported = await loadClient()
+  const loadModelCatalog = exported.__model.loadModelCatalog
+  const fakeFetch = async () => ({
+    status: 200,
+    ok: true,
+    async text() { return JSON.stringify({ ok: false, error: '还没有选择讲义模型' }) },
+  })
+  await assert.rejects(
+    () => loadModelCatalog(fakeFetch, { failed: '读取模型列表失败', stale: 'x' }, { sleep: async () => {} }),
+    /还没有选择讲义模型/,
+  )
+})
