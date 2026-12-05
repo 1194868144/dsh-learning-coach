@@ -1,0 +1,2 @@
+# Keep text bytes stable between Windows development and Actions releases.
+* text=auto eol=lf

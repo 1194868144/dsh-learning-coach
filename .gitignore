@@ -3,3 +3,6 @@ node_modules/
 *.log
 .gh-token
 probe.out
+.task-artifacts/
+.npmrc
+*.tgz

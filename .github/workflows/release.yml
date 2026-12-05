@@ -1,0 +1,106 @@
+name: Publish GitHub and npm
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '已推送的正式版本标签，例如 v0.13.4'
+        required: true
+        type: string
+      dry_run:
+        description: '仅测试和打包预览，不发布 npm 或 GitHub Release'
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+# Serialize every version of this package; an older retry must never roll latest back.
+concurrency:
+  group: release-dsh-learning-coach
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Test, publish npm, then create GitHub Release
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      RELEASE_SOURCE_DIR: ${{ github.workspace }}/package-source
+      RELEASE_ARTIFACT_DIR: ${{ github.workspace }}/.task-artifacts/release-${{ github.run_id }}-${{ github.run_attempt }}/pack
+      NPM_CONFIG_CACHE: ${{ github.workspace }}/.task-artifacts/release-${{ github.run_id }}-${{ github.run_attempt }}/npm-cache
+      NPM_CONFIG_LOGS_MAX: '0'
+      TEMP: ${{ github.workspace }}/.task-artifacts/release-${{ github.run_id }}-${{ github.run_attempt }}/tmp
+      TMP: ${{ github.workspace }}/.task-artifacts/release-${{ github.run_id }}-${{ github.run_attempt }}/tmp
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Prepare temporary directory
+        run: New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
+
+      # Keep tooling at the workflow's immutable commit, separately from the package tag.
+      # Manual runs from main can therefore publish an old tag without these scripts.
+      - name: Checkout release tooling
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: release-tools
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.x'
+          registry-url: https://registry.npmjs.org/
+
+      - name: Validate tag input
+        id: tag
+        run: node release-tools/.github/scripts/release.mjs validate-tag
+
+      - name: Checkout immutable package tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'push' && github.sha || format('refs/tags/{0}', steps.tag.outputs.tag) }}
+          path: package-source
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Run plugin tests on Windows
+        working-directory: package-source
+        run: npm.cmd test
+
+      - name: Validate manifest and pack distribution
+        run: node release-tools/.github/scripts/release.mjs prepare
+
+      - name: Publish npm and wait for public availability
+        if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: node release-tools/.github/scripts/release.mjs publish
+
+      - name: Create GitHub Release after npm is public
+        if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node release-tools/.github/scripts/release.mjs github
+
+      - name: Explain token replacement and retry
+        if: failure()
+        run: node release-tools/.github/scripts/release.mjs failure-help
+
+      - name: Retain package and verification metadata
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .task-artifacts/release-${{ github.run_id }}-${{ github.run_attempt }}/pack/
+          if-no-files-found: ignore
+          retention-days: 14

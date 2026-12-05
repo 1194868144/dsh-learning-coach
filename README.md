@@ -373,6 +373,18 @@ locale/         # 中英文文案
 
 ---
 
+## 发布到 GitHub 与 npm
+
+推送正式版本标签后，GitHub Actions 会自动执行 Windows 测试、打包检查、npm 发布与公开可用性确认，再创建 GitHub Release；也支持手动仅预检和失败后按原标签重跑。
+
+- [完整发布步骤与失败重试](https://github.com/1194868144/dsh-learning-coach/blob/main/docs/RELEASING.md)
+- [运行联合发布 / 仅预检](https://github.com/1194868144/dsh-learning-coach/actions/workflows/release.yml)
+- **npm 令牌过期时：[在这里替换仓库 Secret `NPM_TOKEN`](https://github.com/1194868144/dsh-learning-coach/settings/secrets/actions)**，然后重跑失败的那次运行。
+
+本地 npm 配置不会自动同步到 GitHub Actions。首次使用先按发布文档配置仓库 Secret。
+
+---
+
 ## 更新记录
 
 - **0.13.3**：明确仅支持运行于 Windows 的 DSH Host，安装、启动与验收入口拒绝非 Windows 环境；修复验收超时/中止时的进程树清理并移除 POSIX 清理分支；澄清学习记录本地保存及讲义生成、答疑、语音功能的联网行为，API Key 保存在本机。

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import os from 'node:os'
 import { resolveConfiguredModel } from '../lib/lecture.js'
 
 /**
@@ -23,7 +24,7 @@ function emptyHostContext(dataDir) {
 }
 
 test('a missing lecture model sends the learner to the settings page, not a gone button', async (t) => {
-  const dataDir = await fs.mkdtemp(path.join(import.meta.dirname ?? '.', 'probe-'))
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lc-model-guidance-'))
   t.after(() => fs.rm(dataDir, { recursive: true, force: true }))
   const source = await fs.readFile(new URL('../lib/lecture.js', import.meta.url), 'utf8')
 

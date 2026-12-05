@@ -1,0 +1,32 @@
+name: Windows tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      TEMP: ${{ github.workspace }}/.task-artifacts/ci-${{ github.run_id }}-${{ github.run_attempt }}/tmp
+      TMP: ${{ github.workspace }}/.task-artifacts/ci-${{ github.run_id }}-${{ github.run_attempt }}/tmp
+      NPM_CONFIG_CACHE: ${{ github.workspace }}/.task-artifacts/ci-${{ github.run_id }}-${{ github.run_attempt }}/npm-cache
+      NPM_CONFIG_LOGS_MAX: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare test directory
+        shell: pwsh
+        run: New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.x'
+      - name: Test plugin and release safeguards
+        shell: pwsh
+        run: npm.cmd test
