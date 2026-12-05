@@ -2,6 +2,8 @@
 
 > **给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 装一位不会忘事的私人教练。**
 
+**仅支持 Windows**：DSH Host 必须运行于 Windows；安装和启动均拒绝非 Windows 环境。
+
 你说「教我 Vue」，它会先问清你的基础和每周能投入多少时间，用几道题探出你的真实起点，然后给出一份带阶段、小节、学习点和验收方式的学习计划。之后每节课都从你上次停下的地方接着讲——讲义能听、板书能看、学没学会有据可查。
 
 支持编程和非编程科目。
@@ -58,7 +60,8 @@
 
 ### 前置条件
 
-- DSH 0.2.x（Desktop 或 Web）
+- Windows：DSH Host 必须运行于 Windows，不支持 macOS/Linux Host
+- DSH 0.2.x（Desktop 或 Web，Host 均须运行于 Windows）
 - Node.js `>= 22.19.0`
 
 ### 方式一：npm（推荐）
@@ -207,7 +210,7 @@ plugin_manager install_bundle target="C:/Users/you/dsh-learning-coach"
 
 ## 数据放在哪里
 
-默认 `~/study/learning`（当前用户主目录下的 `study/learning`），每门科目一个子目录：
+默认 `~/study/learning`（`~` 表示运行 DSH Host 的 Windows 用户主目录，例如 `C:/Users/<你>/study/learning`），每门科目一个子目录：
 
 ```text
 ~/study/learning/vue/
@@ -229,7 +232,7 @@ plugin_manager install_bundle target="C:/Users/you/dsh-learning-coach"
 <dataDir>/.tts-cache/<hash>.wav
 ```
 
-纯本地文件，不联网、不上传。
+学习计划、进度、笔记、讲义和配置保存在本机。生成讲义和课堂答疑时，会将必要的学习上下文发送给你配置的模型服务；语音播放时，会将朗读文本发送给小米 MiMo 或你配置的语音服务。相关 API Key 保存在本机配置中。
 
 ### 迁移到别的盘
 
@@ -250,11 +253,10 @@ plugin_manager install_bundle target="C:/Users/you/dsh-learning-coach"
 
 只有面板显示不可编辑、或需要批量部署时，才改**当前 profile 的 `cordis.patch.yml`**：
 
-| 系统 | 文件 |
+| Windows 运行方式 | 文件 |
 | --- | --- |
-| Windows 桌面版 | `C:\Users\<你>\.dsh\profiles\desktop\cordis.patch.yml` |
-| macOS / Linux 桌面版 | `~/.dsh/profiles/desktop/cordis.patch.yml` |
-| 其他 profile | `~/.dsh/profiles/<profile>/cordis.patch.yml` |
+| 桌面版 | `C:\Users\<你>\.dsh\profiles\desktop\cordis.patch.yml` |
+| 其他 profile | `C:\Users\<你>\.dsh\profiles\<profile>\cordis.patch.yml` |
 
 在顶层数组加一项：
 
@@ -373,6 +375,7 @@ locale/         # 中英文文案
 
 ## 更新记录
 
+- **0.13.3**：明确仅支持运行于 Windows 的 DSH Host，安装、启动与验收入口拒绝非 Windows 环境；修复验收超时/中止时的进程树清理并移除 POSIX 清理分支；澄清学习记录本地保存及讲义生成、答疑、语音功能的联网行为，API Key 保存在本机。
 - **0.12.0**：讲义播放进度真正回写学习点；「继续学习」和知识地图直接进讲义，不再新开会话；板书累积不擦除；断点续播；完成页新增「导出 JPG」与「生成下一节」（按关联度带上上节衔接）；总进度改按学习点覆盖计算。
 - **0.11.3**：修复「讲义模型」设置卡的两处误导：读不到模型列表时不再把原始 `Failed to execute 'json' on 'Response'` 抛给用户，改为带 HTTP 状态和响应片段的说明，并列出究竟哪些服务商没读到模型；没有固定讲义模型时的报错也不再指向早已移除的「更换模型」按钮，改为指向「DSH 设置 → 学习面板设置 → 讲义模型」。
 - **0.11.2**：修复「迁移并切换」后设置页可能永久停在提交状态的问题：保存数据目录会重启插件，webServer 可能吞掉请求、既不返回也不报错，导致「提交中」一直不解除；三个数据目录请求都加上 `AbortController` 与超时（提交/读取 20 秒，轮询 5 秒），表单的 `finally` 因此总能执行并释放按钮。
@@ -401,7 +404,7 @@ locale/         # 中英文文案
 - 规划与练习复用 DSH 的 `ask_user_question`；当前预设没有该工具时，退回文字选项
 - 学习过程不生成 DSH 任务清单；旧会话里的任务卡属于历史消息，不会自动消失
 - 白名单挡的是计划/prompt 注入带来的 shell 串联，**不是安全沙箱**；只运行你信得过的计划
-- Windows 是主要开发环境；Linux/macOS 理论可用，但超时杀进程树只在 Windows 特判
+- **仅支持 Windows**：DSH Host 必须运行于 Windows；安装、启动及验收入口均拒绝非 Windows 环境，不支持 macOS/Linux Host
 - `plan.md` 是生成物，不要手改
 - 浏览器端改动需要**重启 DSH** 才生效（模块在启动时加载）
 - 讲义生成依赖你配置的 LLM，一节约 1–2 分钟；TTS 没配也能看文字版

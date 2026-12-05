@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Learning coach",
-    "description": "General learning coach: probe the starting point, then build a per-subject plan (4-8 points per lesson); a knowledge map shows learning and acceptance evidence for every point; runnable checks for programming subjects, explanation plus exercises and oral evidence for non-programming subjects; data stored as plain local files."
+    "description": "Windows-only learning coach (DSH Host must run on Windows): probe the starting point, then build a per-subject plan (4-8 points per lesson); a knowledge map shows learning and acceptance evidence for every point; runnable checks for programming subjects, explanation plus exercises and oral evidence for non-programming subjects; data stored as plain local files."
   }
 }

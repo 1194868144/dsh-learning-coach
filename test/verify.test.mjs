@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import childProcess, { spawn } from 'node:child_process'
+import { EventEmitter } from 'node:events'
+import { syncBuiltinESMExports } from 'node:module'
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -112,4 +115,236 @@ test('runCommand reports a missing executable without throwing', async (t) => {
   assert.equal(result.pass, false)
   assert.notEqual(result.exitCode, 0)
   assert.match(result.output, /Cannot find module|MODULE_NOT_FOUND/)
+})
+
+function isAlive(pid) {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    if (error.code !== 'ESRCH') throw error
+    return false
+  }
+}
+
+async function stopProcess(pid) {
+  if (!isAlive(pid)) return
+  await new Promise((resolve, reject) => {
+    const killer = spawn('taskkill', ['/pid', String(pid), '/T', '/F'], {
+      stdio: 'ignore', windowsHide: true, timeout: 5000,
+    })
+    killer.once('error', reject)
+    killer.once('close', resolve)
+  })
+}
+
+async function treeFixture(cwd) {
+  // Record three generations independently; the shell is an additional parent.
+  await fs.writeFile(path.join(cwd, 'tree.mjs'), `
+    import { spawn } from 'node:child_process'
+    import { writeFileSync } from 'node:fs'
+    writeFileSync('tree.pid', String(process.pid))
+    spawn(process.execPath, ['branch.mjs'], { stdio: 'ignore' })
+    setInterval(() => {}, 100)
+  `)
+  await fs.writeFile(path.join(cwd, 'branch.mjs'), `
+    import { spawn } from 'node:child_process'
+    import { writeFileSync } from 'node:fs'
+    writeFileSync('branch.pid', String(process.pid))
+    spawn(process.execPath, ['leaf.mjs'], { stdio: 'ignore' })
+    setInterval(() => {}, 100)
+  `)
+  await fs.writeFile(path.join(cwd, 'leaf.mjs'), `
+    import { writeFileSync } from 'node:fs'
+    writeFileSync('leaf.pid', String(process.pid))
+    setInterval(() => {}, 100)
+  `)
+}
+
+async function waitForTree(cwd) {
+  const deadline = Date.now() + 2000
+  while (Date.now() < deadline) {
+    try {
+      const pids = await Promise.all(['tree', 'branch', 'leaf'].map(async (name) =>
+        Number(await fs.readFile(path.join(cwd, `${name}.pid`), 'utf8'))))
+      if (pids.every((pid) => Number.isInteger(pid) && pid > 0)) return pids
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+  assert.fail('process tree did not become ready')
+}
+
+for (const reason of ['timeout', 'abort']) {
+  test(`runCommand kills every generation before resolving after ${reason}`, async (t) => {
+    const cwd = await tempDir(t)
+    await treeFixture(cwd)
+    const controller = new AbortController()
+    const pending = runCommand('node tree.mjs', {
+      cwd, signal: controller.signal, timeoutMs: reason === 'timeout' ? 3000 : 10_000,
+    })
+    let pids = []
+    try {
+      pids = await waitForTree(cwd)
+      assert.ok(pids.every(isAlive), 'all generations must be running before termination')
+      if (reason === 'abort') controller.abort()
+      const result = await pending
+      assert.equal(result.pass, false)
+      assert.equal(result.timedOut, reason === 'timeout')
+      assert.equal(result.aborted, reason === 'abort')
+      assert.doesNotMatch(result.output, /无法清理验收进程树/)
+      assert.ok(result.durationMs < 9000)
+      for (const pid of pids) assert.equal(isAlive(pid), false, `process ${pid} survived ${reason}`)
+    } finally {
+      controller.abort()
+      await pending
+      // Also recover a partially started fixture if its readiness assertion failed.
+      for (const name of ['tree', 'branch', 'leaf']) {
+        const pid = Number(await fs.readFile(path.join(cwd, `${name}.pid`), 'utf8').catch(() => ''))
+        if (pid > 0) await stopProcess(pid)
+      }
+    }
+  })
+}
+
+test('runCommand does not start an already-aborted command', async (t) => {
+  const cwd = await tempDir(t)
+  const controller = new AbortController()
+  controller.abort()
+  const result = await runCommand('node -e "require(\'node:fs\').writeFileSync(\'started\', \'yes\')"', {
+    cwd, signal: controller.signal,
+  })
+  assert.equal(result.pass, false)
+  assert.equal(result.aborted, true)
+  assert.equal(result.timedOut, false)
+  await assert.rejects(fs.access(path.join(cwd, 'started')), { code: 'ENOENT' })
+})
+
+async function withFakeProcesses(check) {
+  const command = Object.assign(new EventEmitter(), {
+    pid: 12345, exitCode: null, signalCode: null, kills: 0,
+    kill() { this.kills += 1; return true },
+  })
+  const killer = new EventEmitter()
+  let treeKills = 0
+  const originalSpawn = childProcess.spawn
+  childProcess.spawn = (executable) => {
+    if (executable === 'taskkill') { treeKills += 1; return killer }
+    return command
+  }
+  syncBuiltinESMExports()
+  try {
+    await check({ command, killer, treeKills: () => treeKills })
+  } finally {
+    command.emit('close', 1, null)
+    killer.emit('close', 0, null)
+    childProcess.spawn = originalSpawn
+    syncBuiltinESMExports()
+  }
+}
+
+test('runCommand waits for taskkill when the command closes first', async (t) => {
+  const cwd = await tempDir(t)
+  await withFakeProcesses(async ({ command, killer, treeKills }) => {
+    const controller = new AbortController()
+    let resolved = false
+    const pending = runCommand('node fixture.mjs', { cwd, signal: controller.signal })
+      .then((result) => { resolved = true; return result })
+    controller.abort()
+    command.emit('close', 0, null)
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    assert.equal(resolved, false)
+    killer.emit('close', 0, null)
+    const result = await pending
+    assert.equal(result.pass, false)
+    assert.equal(result.aborted, true)
+    assert.equal(command.kills, 0)
+    assert.equal(treeKills(), 1)
+  })
+})
+
+for (const failure of ['error', 'nonzero']) {
+  test(`runCommand waits for command.close after taskkill ${failure}`, async (t) => {
+    const cwd = await tempDir(t)
+    await withFakeProcesses(async ({ command, killer, treeKills }) => {
+      const controller = new AbortController()
+      let resolved = false
+      const pending = runCommand('node fixture.mjs', { cwd, signal: controller.signal, timeoutMs: 20 })
+        .then((result) => { resolved = true; return result })
+      controller.abort()
+      if (failure === 'error') killer.emit('error', new Error('mock taskkill failure'))
+      killer.emit('close', 1, null)
+      await new Promise((resolve) => setTimeout(resolve, 40))
+      assert.equal(resolved, false, 'a kill request must not be treated as confirmed exit')
+      assert.equal(command.kills, 1)
+      command.emit('close', 1, null)
+      const result = await pending
+      assert.equal(result.pass, false)
+      assert.equal(result.aborted, true)
+      assert.equal(result.timedOut, false, 'the first termination reason must remain unchanged')
+      assert.match(result.output, /无法清理验收进程树/)
+      assert.equal(treeKills(), 1)
+    })
+  })
+}
+
+test('runCommand reports an unconfirmed exit instead of hanging after cleanup failure', async (t) => {
+  const cwd = await tempDir(t)
+  await withFakeProcesses(async ({ killer }) => {
+    const controller = new AbortController()
+    const pending = runCommand('node fixture.mjs', { cwd, signal: controller.signal })
+    controller.abort()
+    killer.emit('error', new Error('mock taskkill failure'))
+    const result = await pending
+    assert.equal(result.pass, false)
+    assert.match(result.output, /无法清理验收进程树/)
+    assert.match(result.output, /强制终止后仍未确认退出/)
+    assert.ok(result.durationMs >= 1000 && result.durationMs < 3000)
+  })
+})
+
+for (const closes of [true, false]) {
+  test(`runCommand handles fallback kill errors when command ${closes ? 'closes' : 'never closes'}`, async (t) => {
+    const cwd = await tempDir(t)
+    await withFakeProcesses(async ({ command, killer }) => {
+      command.kill = function () {
+        this.kills += 1
+        this.emit('error', new Error('mock kill EPERM'))
+        return false
+      }
+      const controller = new AbortController()
+      let resolved = false
+      const pending = runCommand('node fixture.mjs', { cwd, signal: controller.signal })
+        .then((result) => { resolved = true; return result })
+      controller.abort()
+      killer.emit('error', new Error('mock taskkill failure'))
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      assert.equal(resolved, false, 'kill errors must not finish before exit is confirmed')
+      if (closes) command.emit('close', 1, null)
+      const result = await pending
+      assert.equal(result.pass, false)
+      assert.equal(command.kills, 1)
+      assert.match(result.output, /无法清理验收进程树/)
+      assert.match(result.output, /无法终止验收进程.*mock kill EPERM/)
+      assert.doesNotMatch(result.output, /无法启动验收命令/)
+      if (!closes) assert.match(result.output, /强制终止后仍未确认退出/)
+    })
+  })
+}
+
+test('runCommand still settles spawn failure after abort before a PID exists', async (t) => {
+  const cwd = await tempDir(t)
+  await withFakeProcesses(async ({ command, treeKills }) => {
+    command.pid = undefined
+    const controller = new AbortController()
+    const pending = runCommand('node fixture.mjs', { cwd, signal: controller.signal })
+    controller.abort()
+    command.emit('error', new Error('mock spawn ENOENT'))
+    const result = await pending
+    assert.equal(result.pass, false)
+    assert.equal(result.aborted, true)
+    assert.match(result.output, /无法启动验收命令.*mock spawn ENOENT/)
+    assert.equal(treeKills(), 0)
+  })
 })
