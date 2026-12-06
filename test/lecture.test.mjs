@@ -205,6 +205,20 @@ test('re-saving a deck bumps revision but keeps createdAt', async (t) => {
   assert.equal((await readLecture(dataDir, 'vue', 'l1')).title, 'Computed, revised')
 })
 
+test('a saved deck can be validated again, so one page can be edited in place', async (t) => {
+  const { dataDir } = await fixture(t)
+  await saveLecture(dataDir, deckInput())
+  const stored = await readLecture(dataDir, 'vue', 'l1')
+  // Round-trips because saveLecture writes back `steps: []` and empty optional
+  // text; validating that output must not reject what the plugin itself saved.
+  const again = normalizeLecture(stored)
+  assert.deepEqual(
+    again.slides.map((slide) => [slide.id, slide.steps.length]),
+    stored.slides.map((slide) => [slide.id, slide.steps.length]),
+  )
+  assert.equal(again.slides[1].practice.answer, stored.slides[1].practice.answer)
+})
+
 test('refuses decks for a lesson outside the plan', async (t) => {
   const { dataDir } = await fixture(t)
   await assert.rejects(() => saveLecture(dataDir, deckInput({ lessonId: 'l9' })), /计划里没有小节/)

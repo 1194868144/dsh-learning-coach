@@ -539,6 +539,103 @@ test('lecture resumes where it stopped and never leaks unspoken pages', async ()
   assert.equal(loadDeck.includes('&& board)'), false, 'restore must not be gated on the previous render board')
 })
 
+test('figures size themselves from their shapes and never clip', async () => {
+  const source = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+  let definition
+  vm.runInNewContext(source, { console, window: { __ModuleLoader__: { load(value) { definition = value } } } }, { filename: 'client.js' })
+  const board = definition.factory(() => ({ createElement: () => null })).__board
+
+  // A figure made only of free shapes has no regions and no nodes, so a height
+  // derived from regions alone would cut the drawing off at the bottom.
+  const figure = {
+    regions: [], boxes: [], nodes: [], links: [],
+    shapes: [
+      { id: 'box', type: 'rect', x: 20, y: 20, w: 160, h: 44, text: '状态' },
+      { id: 'tip', type: 'text', x: 20, y: 300, text: '说明', size: 15 },
+      { id: 'flow', type: 'polyline', x: 20, y: 330, w: 0, h: 0, points: [[0, 0], [120, 0], [120, 40]] },
+    ],
+    frames: [{ show: ['box', 'tip', 'flow'], focus: 'flow', note: '' }],
+  }
+  const nodeHeight = board.figureNodeHeight(figure)
+  assert.ok(nodeHeight > 180, 'free shapes must contribute to the node height')
+  const layout = board.layoutFigure(figure, nodeHeight - 62)
+  assert.ok(layout.height >= 370, `canvas must reach the lowest shape, got ${layout.height}`)
+  assert.ok(layout.height <= 520, 'canvas stays inside the declared maximum')
+
+  // Whatever the caller passes, the drawing still fits.
+  const cramped = board.layoutFigure(figure, 100)
+  assert.ok(cramped.height >= 370, 'a short node height must not clip the figure')
+
+  // An empty figure keeps the minimum board height instead of collapsing.
+  assert.equal(board.layoutFigure({ regions: [], boxes: [], nodes: [], shapes: [] }, 300).height, 300)
+})
+
+test('braces, tones and wrapped text reach the shared geometry', async () => {
+  const source = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+  let definition
+  vm.runInNewContext(source, { console, window: { __ModuleLoader__: { load(value) { definition = value } } } }, { filename: 'client.js' })
+  const board = definition.factory(() => ({ createElement: () => null })).__board
+
+  const figure = {
+    regions: [], boxes: [], nodes: [], links: [],
+    shapes: [
+      { id: 'box', type: 'rect', x: 40, y: 40, w: 200, h: 60, tone: 'success', dash: false },
+      { id: 'span', type: 'brace', x: 40, y: 120, w: 200, h: 14, label: '宽度范围', tone: 'brand' },
+      { id: 'arrow', type: 'arrow', x: 40, y: 110, w: 200, h: 0, double: true, dash: false },
+      { id: 'note', type: 'text', x: 40, y: 160, text: '第一行\n第二行', lines: ['第一行', '第二行'], size: 12 },
+    ],
+    frames: [{ show: ['box', 'span', 'arrow', 'note'], focus: 'span', note: '' }],
+  }
+  const layout = board.layoutFigure(figure, 0)
+  const byId = (id) => layout.shapes.find((shape) => shape.id === id)
+
+  assert.equal(byId('box').tone, 'success')
+  assert.equal(byId('box').dash, false)
+  assert.equal(byId('arrow').double, true)
+
+  const brace = byId('span')
+  assert.match(brace.d, /^M 40 120 Q/)
+  assert.equal(brace.label, '宽度范围')
+  assert.equal(brace.labelX, 140)
+  assert.ok(brace.labelY > 120, 'a bottom brace puts its label below the tip')
+
+  // Two lines take more vertical room than one, so the canvas must grow.
+  const single = board.layoutFigure(
+    { ...figure, shapes: [{ ...figure.shapes[3], text: '第一行', lines: ['第一行'] }] },
+    0,
+  )
+  assert.ok(layout.height > single.height, 'the second line must extend the canvas')
+
+  // figureNodeHeight() has to see braces too, not only rects and nodes.
+  assert.ok(board.figureNodeHeight(figure) >= 180)
+})
+
+test('a line label sits clear of its own stroke', async () => {
+  const source = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+  let definition
+  vm.runInNewContext(source, { console, window: { __ModuleLoader__: { load(value) { definition = value } } } }, { filename: 'client.js' })
+  const board = definition.factory(() => ({ createElement: () => null })).__board
+
+  const horizontal = board.figureLabelAnchor({ x1: 40, y1: 100, x2: 240, y2: 100 })
+  assert.equal(horizontal.align, 'center')
+  assert.ok(horizontal.y < 100, 'a horizontal label sits above the line')
+
+  const vertical = board.figureLabelAnchor({ x1: 100, y1: 40, x2: 100, y2: 240 })
+  assert.equal(vertical.align, 'left')
+  assert.ok(vertical.x > 100, 'a vertical label sits beside the line')
+
+  // A diagonal label must clear the stroke instead of sitting on top of it.
+  const diagonal = board.figureLabelAnchor({ x1: 100, y1: 100, x2: 300, y2: 200 })
+  const offLine = ((diagonal.y - 150) - 0.5 * (diagonal.x - 200)) / Math.hypot(1, 0.5)
+  assert.ok(Math.abs(offLine) > 8, 'a diagonal label is offset perpendicular to the stroke')
+  const layout = board.layoutFigure({
+    regions: [], boxes: [], nodes: [], links: [],
+    shapes: [{ id: 'd', type: 'arrow', x: 100, y: 100, w: 200, h: 100, label: '启动时读' }],
+    frames: [{ show: ['d'], focus: '', note: '' }],
+  }, 0)
+  assert.equal(layout.shapes[0].label, '启动时读')
+})
+
 test('pausing or leaving reports the stop point, not only page completion', async () => {
   const source = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
 
