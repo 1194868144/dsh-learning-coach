@@ -632,6 +632,65 @@ test('learn_lecture_save stores a deck with a gradable practice page', async (t)
   assert.equal(deck.estimatedMinutes >= 1, true)
 })
 
+test('learn_lecture_save declares covers in its schema and persists it', async (t) => {
+  const h = await harness(t)
+  const slideSchema = h.tools.get('learn_lecture_save').parameters.properties.slides.items
+  // The generation prompt already asks the model to fill `covers`, but the tool
+  // schema used to omit it. Because slide objects are additionalProperties:false,
+  // an undeclared field is a rejected call rather than a dropped field.
+  assert.equal(slideSchema.additionalProperties, false)
+  assert.ok(slideSchema.properties.covers, 'covers must be declared or the model cannot pass it')
+  assert.equal(slideSchema.properties.covers.type, 'array')
+  assert.equal(slideSchema.properties.covers.items.type, 'integer')
+
+  await h.call('learn_plan_set', { subject: 'vue', plan: planInput() })
+  await h.text('learn_lecture_save', {
+    subject: 'vue',
+    lessonId: 'l1',
+    title: 'Covers',
+    slides: [{ title: 'One', body: '一句。', narration: '一句。', covers: [2] }],
+  })
+  const deck = await readLecture(h.dataDir, 'vue', 'l1')
+  assert.deepEqual(deck.slides[0].covers, [2])
+})
+
+test('learn_lecture_save accepts the board step shape', async (t) => {
+  const h = await harness(t)
+  const slideSchema = h.tools.get('learn_lecture_save').parameters.properties.slides.items
+  assert.ok(slideSchema.properties.presentation, 'presentation must be declared')
+  assert.deepEqual(slideSchema.properties.presentation.enum, ['slides', 'board'])
+  const stepSchema = slideSchema.properties.steps.items
+  // Same trap as covers: a board step carries id / codeLines / figureFrame /
+  // emphasis, and the step object rejects undeclared fields.
+  assert.equal(stepSchema.additionalProperties, false)
+  for (const field of ['id', 'codeLines', 'figureFrame', 'emphasis']) {
+    assert.ok(stepSchema.properties[field], `${field} must be declared or the model cannot pass it`)
+  }
+  assert.deepEqual(stepSchema.required, ['say'])
+
+  await h.call('learn_plan_set', { subject: 'vue', plan: planInput() })
+  await h.text('learn_lecture_save', {
+    subject: 'vue',
+    lessonId: 'l1',
+    title: 'Board',
+    slides: [{
+      title: '引用赋值',
+      presentation: 'board',
+      covers: [1],
+      code: { lang: 'java', code: 'int a = 1;\nint b = a;' },
+      steps: [
+        { say: '先看第一句。', write: 'a 是值', codeLines: [1] },
+        { say: '再看第二句。', write: 'b 复制了值', codeLines: [2], emphasis: { text: '复制了值' } },
+      ],
+    }],
+  })
+  const deck = await readLecture(h.dataDir, 'vue', 'l1')
+  assert.equal(deck.version, 2)
+  assert.equal(deck.slides[0].presentation, 'board')
+  assert.deepEqual(deck.slides[0].steps[1].codeLines, [2])
+  assert.deepEqual(deck.slides[0].steps[1].emphasis, { text: '复制了值', style: 'underline' })
+})
+
 test('learn_lecture_progress records page progress for the panel', async (t) => {
   const h = await harness(t)
   await h.call('learn_plan_set', { subject: 'vue', plan: planInput() })

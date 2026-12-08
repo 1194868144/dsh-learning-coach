@@ -205,6 +205,37 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(source.includes('dlc-homeNoteHint'), true)
   assert.equal(source.includes('dlc-recordHint'), true)
 
+  // Closing the panel must not blank the desk or drop the last watched
+  // position. The surface cache survives remounts; unmount/pagehide flush the
+  // current page without waiting for a pause click.
+  assert.equal(source.includes('const lastOverviewSurface = { subject: null, data: null }'), true)
+  assert.equal(source.includes('let deskViewMemory ='), true)
+  assert.equal(source.includes('let lectureLessonMemory ='), true)
+  assert.equal(source.includes('const [view, setView] = React.useState(deskViewMemory)'), true)
+  assert.equal(source.includes('const leaving = positionRef.current;'), true)
+  assert.equal(source.includes('window.addEventListener(\'pagehide\', onPageHide)'), true)
+  assert.equal(source.includes('flushPosition();'), true)
+  assert.equal(source.includes('if (boardMode) reportRef.current'), false)
+
+  const progressCalls = []
+  context.fetch = async (url, init) => {
+    progressCalls.push({ url, init })
+    return { ok: true }
+  }
+  await exported.__progress.postLecturePosition({
+    subject: 'vue', lessonId: 'l2', pageIndex: 3, ratio: 0.46, done: false,
+  })
+  assert.equal(progressCalls.length, 1)
+  assert.equal(progressCalls[0].url, '/dsh-learning-coach/api/lecture/play')
+  assert.equal(progressCalls[0].init.keepalive, true)
+  assert.deepEqual(JSON.parse(progressCalls[0].init.body), {
+    subject: 'vue', lessonId: 'l2', pageIndex: 3, ratio: 0.46, done: false,
+  })
+  // A missing lesson or page is not a position: no request, no false credit.
+  await exported.__progress.postLecturePosition({ subject: 'vue', lessonId: '', pageIndex: 0, ratio: 0.4 })
+  await exported.__progress.postLecturePosition({ subject: 'vue', lessonId: 'l2', pageIndex: -1, ratio: 0.4 })
+  assert.equal(progressCalls.length, 1)
+
   // Applying the client must actually contribute the settings page, not only
   // mention it in source. The fake slot host records every registration.
   const registrations = []
@@ -341,7 +372,9 @@ test('client manifest and module loader contribution are complete', async () => 
   // appears once it has actually been spoken: `revealed` is what gates it, so
   // pausing mid-page or resuming a lesson never paints what is still ahead.
   assert.equal(source.includes('const past = node.slideIndex < index;'), true)
-  assert.equal(source.includes('visible: (past || node.slideIndex === index) && revealed.has(node.id)'), true)
+  // The one interactive element keeps to its own page; everything else is gated
+  // by `revealed` alone.
+  assert.match(source, /visible: \(past \|\| node\.slideIndex === index\)\s*&& \(node\.kind !== 'practice' \|\| node\.slideIndex === index\)\s*&& revealed\.has\(node\.id\)/)
   assert.equal(source.includes('dimmed: past'), false, 'taught pages must not be faded')
   assert.equal(source.includes('dimmed: false'), true)
   assert.equal(source.includes('.dlc-bnode.is-in.is-dim'), true)
@@ -495,6 +528,44 @@ test('lecture entry points open the player instead of a new chat session', async
   assert.ok(source.includes('covers'), 'slides must carry explicit point coverage')
 })
 
+test('a board stays on its own lesson while the plan moves on', async () => {
+  const source = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+  let definition
+  vm.runInNewContext(source, { console, window: { __ModuleLoader__: { load(value) { definition = value } } } }, { filename: 'client.js' })
+  const { pinnedLessonId } = definition.factory(() => ({ createElement: () => null })).__ui
+
+  // Finishing a board writes progress back; that completes the lesson, and the
+  // plan's current lesson becomes the next one. The player must not re-target
+  // itself at it, otherwise the board the learner just walked disappears the
+  // moment lesson N+1 starts.
+  assert.equal(pinnedLessonId(null, 's1-l1', 's1-l2'), 's1-l1', 'a pinned board must not follow the plan')
+  assert.equal(pinnedLessonId('s1-l1', null, 's1-l2'), 's1-l1', 'an explicit lesson wins over the plan')
+  assert.equal(pinnedLessonId(null, null, 's1-l2'), 's1-l2', 'the first open snaps to the plan current lesson')
+  assert.equal(pinnedLessonId(null, null, undefined), null, 'no plan lesson means nothing to pin')
+  assert.equal(pinnedLessonId('s1-l4', 's1-l1', 's1-l2'), 's1-l4', 'switching lessons still works')
+
+  // The player must resolve its lesson through the latch, not through whatever
+  // the refreshed overview currently calls "current".
+  assert.ok(source.includes('pinnedLessonId(lessonId, pinnedRef.current'), 'the player must latch the lesson it opened')
+  assert.ok(source.includes('const current = pinnedId ? planned : data?.current?.lesson'), 'a pinned player must not fall back to a moving current lesson')
+
+  // Both 讲义 entry points used to pass null ("follow the plan"). They now pin
+  // the lesson at click time.
+  const openLecture = source.slice(
+    source.indexOf('const openLecture = React.useCallback'),
+    source.indexOf('const openSession = React.useCallback'),
+  )
+  assert.ok(openLecture.length > 0, 'the 讲义 entry point must exist')
+  assert.ok(openLecture.includes('openLessonLecture(current.id)'), 'the 讲义 button must pin the lesson it opened')
+  assert.equal(source.includes('setLectureLessonId(null)'), false, 'nothing may open the player in follow mode any more')
+
+  // The player is the only way back to an earlier board, so it carries the
+  // lesson switcher; and a pinned player survives the plan running out of
+  // current lessons (that happens exactly when the last board completes).
+  assert.ok(source.includes('onOpenLesson: openLessonLecture'), 'the player needs a route back to an earlier board')
+  assert.ok(source.includes('if (data && !data.current && !lectureLessonId) setLectureOpen(false)'), 'a pinned board must not be closed when the plan finishes')
+})
+
 test('lecture resumes where it stopped and never leaks unspoken pages', async () => {
   const source = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
   let definition
@@ -608,6 +679,83 @@ test('braces, tones and wrapped text reach the shared geometry', async () => {
 
   // figureNodeHeight() has to see braces too, not only rects and nodes.
   assert.ok(board.figureNodeHeight(figure) >= 180)
+})
+
+test('entity links choose the near sides and keep the whole arrow outside its target', async () => {
+  const source = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+  let definition
+  vm.runInNewContext(source, { console, window: { __ModuleLoader__: { load(value) { definition = value } } } }, { filename: 'client.js' })
+  const board = definition.factory(() => ({ createElement: () => null })).__board
+
+  const distanceOutside = (point, rect) => {
+    const dx = Math.max(rect.x - point.x, 0, point.x - rect.x - rect.w)
+    const dy = Math.max(rect.y - point.y, 0, point.y - rect.y - rect.h)
+    return Math.hypot(dx, dy)
+  }
+  const cases = [
+    [{ x: 20, y: 60, w: 40, h: 40 }, { x: 180, y: 60, w: 40, h: 40 }],
+    [{ x: 180, y: 60, w: 40, h: 40 }, { x: 20, y: 60, w: 40, h: 40 }],
+    [{ x: 100, y: 20, w: 40, h: 40 }, { x: 100, y: 180, w: 40, h: 40 }],
+    [{ x: 180, y: 20, w: 40, h: 40 }, { x: 100, y: 180, w: 40, h: 40 }],
+  ]
+  for (const [from, to] of cases) {
+    const geom = board.figureLinkPath(from, to)
+    assert.ok(distanceOutside({ x: geom.x1, y: geom.y1 }, from) >= 3 - 1e-8, 'source stroke starts outside its node')
+    assert.ok(distanceOutside({ x: geom.x2, y: geom.y2 }, to) >= 18 - 1e-8, 'target arrow head has room outside the node')
+    const centerDx = to.x + to.w / 2 - from.x - from.w / 2
+    const centerDy = to.y + to.h / 2 - from.y - from.h / 2
+    const tangentX = geom.x2 - geom.c2x
+    const tangentY = geom.y2 - geom.c2y
+    assert.ok(Math.abs(centerDx * tangentY - centerDy * tangentX) < 1e-8, 'arrow points along the actual node direction')
+    assert.ok(centerDx * tangentX + centerDy * tangentY > 0, 'arrow points into, not away from, the target')
+  }
+
+  const vertical = board.figureLinkPath(cases[2][0], cases[2][1])
+  assert.equal(vertical.y2, cases[2][1].y - 18)
+  assert.ok(vertical.y2 > vertical.y1, 'a downward link ends above the lower node')
+  assert.ok(vertical.labelX > vertical.x2, 'a vertical link label sits beside, not over, the arrow')
+  assert.equal(vertical.labelAlign, 'left')
+
+  // JPEG export must use the very same control points and arrow tangent as SVG.
+  assert.ok(source.includes('ctx.bezierCurveTo(link.geom.c1x, link.geom.c1y, link.geom.c2x, link.geom.c2y, link.geom.x2, link.geom.y2)'))
+  assert.ok(source.includes('paintArrowHead(ctx, link.geom.c2x, link.geom.c2y, link.geom.x2, link.geom.y2'))
+})
+
+test('a figure frame reveals objects in written order and links after both ends', async () => {
+  const source = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+  let definition
+  vm.runInNewContext(source, { console, window: { __ModuleLoader__: { load(value) { definition = value } } } }, { filename: 'client.js' })
+  const board = definition.factory(() => ({ createElement: () => null })).__board
+
+  const layout = {
+    // Layout order is deliberately the reverse of the narration order: the
+    // stagger must follow frame.show, not wherever the objects happen to sit.
+    byId: new Map([['c', {}], ['b', {}], ['a', {}]]),
+    links: [{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }],
+  }
+  const reveal = board.figureRevealDelays({ show: ['a', 'b', 'c'] }, layout)
+  assert.equal(reveal.get('a'), 0)
+  assert.equal(reveal.get('b'), 90)
+  assert.equal(reveal.get('c'), 180)
+  assert.ok(reveal.get('edge:0') > reveal.get('b'), 'the first link waits for its later endpoint')
+  assert.ok(reveal.get('edge:1') > reveal.get('c'), 'the second link waits for its later endpoint')
+  assert.ok(reveal.get('edge:1') > reveal.get('edge:0'), 'links are ordered too')
+
+  // Duplicated or hidden ids cannot add phantom beats.
+  const duplicate = board.figureRevealDelays({ show: ['a', 'b', 'a', 'ghost'] }, layout)
+  assert.equal(duplicate.get('a'), 0)
+  assert.equal(duplicate.get('b'), 90)
+  assert.equal(duplicate.has('ghost'), false)
+
+  // A link whose endpoint is absent must not appear before that endpoint does.
+  const partial = board.figureRevealDelays({ show: ['a'] }, layout)
+  assert.equal(partial.has('edge:0'), false)
+
+  // The stagger is applied by the renderer as animation-delay, and motion
+  // sensitivity is respected.
+  assert.ok(source.includes("animationDelay: `${reveal.get(key) ?? 0}ms`"))
+  assert.ok(source.includes('animation:dlc-figIn .46s'))
+  assert.ok(source.includes('@media (prefers-reduced-motion:reduce)'))
 })
 
 test('a line label sits clear of its own stroke', async () => {

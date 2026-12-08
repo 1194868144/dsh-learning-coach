@@ -521,6 +521,7 @@ test('model route lists, saves and validates explicit model choices', async (t) 
     callback({
       effect(run) { run() },
       webServer: { register(route) { routes.set(route.path, route) } },
+      connection: { requestRejection() { return undefined } },
     })
   }
   registerLectureRoutes(ctx, { dataDir })
@@ -605,6 +606,7 @@ test('ask route answers POST and rejects other methods', async (t) => {
     callback({
       effect(run) { run() },
       webServer: { register(route) { routes.set(route.path, route) } },
+      connection: { requestRejection() { return undefined } },
     })
   }
   registerLectureRoutes(ctx, { dataDir })

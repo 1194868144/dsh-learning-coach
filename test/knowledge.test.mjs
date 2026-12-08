@@ -100,10 +100,11 @@ test('registers the knowledge route on the host web server', () => {
   const routes = []
   const ctx = {
     inject(services, run) {
-      assert.deepEqual(services, ['webServer'])
+      assert.deepEqual(services, ['webServer', 'connection'])
       run({
         effect(fn) { fn() },
         webServer: { register(route) { routes.push(route) } },
+        connection: { requestRejection() { return undefined } },
       })
     },
   }
