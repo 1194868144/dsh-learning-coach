@@ -122,3 +122,11 @@ test('the primary call-to-action spans the card width', () => {
   assert.match(rule[1], /width:\s*100%|flex:\s*1(\s|;|$)/, 'the call-to-action should span the row')
   assert.match(rule[1], /min-height/, 'a full-width call-to-action needs a comfortable hit target')
 })
+
+test('when the next lesson already has a lecture, the secondary CTA opens it instead of regenerating', () => {
+  const row = actionsCall()
+  assert.match(row, /nextHasLecture/, 'completion card must branch on whether the next lesson already has a lecture')
+  assert.match(row, /openNextLecture/, 'existing next lecture must offer play/open action')
+  assert.match(row, /onOpenLesson/, 'existing next lecture must open directly without calling GENERATE_ROUTE')
+  assert.match(row, /generatingLecture/, 'generating state must use generatingLecture copy instead of boardExporting')
+})

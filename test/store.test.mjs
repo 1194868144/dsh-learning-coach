@@ -9,6 +9,7 @@ import {
   appendLog,
   assertLogKind,
   assertSubject,
+  buildReviewQueue,
   currentLesson,
   findLesson,
   formatLogEntry,
@@ -21,6 +22,7 @@ import {
   planMarkdownPath,
   planPath,
   progress,
+  readLogMistakes,
   readLogTail,
   readPlan,
   renderPlanMarkdown,
@@ -414,4 +416,37 @@ test('markLessonDone refuses to bypass automated or oral acceptance', () => {
   assert.equal(oralPlan.stages[0].lessons[0].status, 'todo')
   assert.equal(markLessonDone(oralPlan, 'l1', { evidence: 'Answered 3 oral questions accurately.' }).completed, true)
   assert.equal(oralPlan.stages[0].lessons[0].status, 'done')
+})
+
+test('buildReviewQueue filters out fully mastered cards (mastery >= 1)', () => {
+  const { plan } = normalizePlan('vue', planInput(), null)
+  const now = new Date('2026-12-09T12:00:00.000Z')
+  const past = '2026-12-08T12:00:00.000Z'
+  const future = '2026-12-15T12:00:00.000Z'
+  plan.stages[0].lessons[0].progress = {
+    learnedPoints: [1, 2, 3],
+    review: {
+      1: { mastery: 0.7, reviewCount: 1, lastReviewAt: past, nextReviewAt: past },
+      2: { mastery: 1, reviewCount: 3, lastReviewAt: past, nextReviewAt: past },
+      3: { mastery: 1, reviewCount: 2, lastReviewAt: past, nextReviewAt: future },
+    },
+  }
+  const dueOnly = buildReviewQueue(plan, now)
+  assert.deepEqual(dueOnly.map((item) => item.point), [1])
+  const withFuture = buildReviewQueue(plan, now, { includeFuture: true })
+  assert.deepEqual(withFuture.map((item) => item.point), [1])
+})
+
+test('readLogMistakes scans the full log beyond 200 entries', async (t) => {
+  const dataDir = await tempDir(t)
+  await appendLog(dataDir, 'vue', { event: 'mistake', kind: 'mistake', lessonId: 'l1', text: 'early mistake' })
+  for (let index = 0; index < 215; index += 1) {
+    await appendLog(dataDir, 'vue', { event: 'note', kind: 'note', text: `note ${index}` })
+  }
+  await appendLog(dataDir, 'vue', { event: 'mistake', kind: 'mistake', lessonId: 'l2', text: 'latest mistake' })
+
+  const tail = await readLogTail(dataDir, 'vue', 200)
+  assert.equal(tail.some((entry) => entry.text === 'early mistake'), false)
+  const mistakes = await readLogMistakes(dataDir, 'vue')
+  assert.deepEqual(mistakes.map((entry) => entry.text), ['early mistake', 'latest mistake'])
 })

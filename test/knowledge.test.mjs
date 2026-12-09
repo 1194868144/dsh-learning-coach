@@ -174,3 +174,28 @@ test('a lesson with acceptance is not verified unless its latest verify passed',
   assert.equal(verified.nodes.find((node) => node.id === 'lesson:l1').verified, true)
   assert.equal(verified.nodes.find((node) => node.id === 'point:l1:1').status, 'verified')
 })
+
+test('buildGraph attaches review card metadata onto point nodes', () => {
+  const plan = normalized()
+  plan.stages[0].lessons[0].progress = {
+    learnedPoints: [1, 2],
+    review: {
+      1: {
+        mastery: 0.65,
+        reviewCount: 2,
+        lastReviewAt: '2026-12-01T00:00:00.000Z',
+        nextReviewAt: '2026-12-05T00:00:00.000Z',
+      },
+    },
+  }
+  const graph = buildGraph(plan)
+  const reviewedPoint = graph.nodes.find((node) => node.id === 'point:l1:1')
+  const unreviewedPoint = graph.nodes.find((node) => node.id === 'point:l1:2')
+  assert.deepEqual(reviewedPoint.review, {
+    mastery: 0.65,
+    reviewCount: 2,
+    lastReviewAt: '2026-12-01T00:00:00.000Z',
+    nextReviewAt: '2026-12-05T00:00:00.000Z',
+  })
+  assert.equal(unreviewedPoint.review, null)
+})

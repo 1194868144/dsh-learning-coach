@@ -733,7 +733,7 @@ test('entity links choose the near sides and keep the whole arrow outside its ta
   for (const [from, to] of cases) {
     const geom = board.figureLinkPath(from, to)
     assert.ok(distanceOutside({ x: geom.x1, y: geom.y1 }, from) >= 3 - 1e-8, 'source stroke starts outside its node')
-    assert.ok(distanceOutside({ x: geom.x2, y: geom.y2 }, to) >= 18 - 1e-8, 'target arrow head has room outside the node')
+    assert.ok(distanceOutside({ x: geom.x2, y: geom.y2 }, to) >= 5 - 1e-8, 'target arrow tip sits cleanly outside the node')
     const centerDx = to.x + to.w / 2 - from.x - from.w / 2
     const centerDy = to.y + to.h / 2 - from.y - from.h / 2
     const tangentX = geom.x2 - geom.c2x
@@ -743,7 +743,7 @@ test('entity links choose the near sides and keep the whole arrow outside its ta
   }
 
   const vertical = board.figureLinkPath(cases[2][0], cases[2][1])
-  assert.equal(vertical.y2, cases[2][1].y - 18)
+  assert.equal(vertical.y2, cases[2][1].y - 5)
   assert.ok(vertical.y2 > vertical.y1, 'a downward link ends above the lower node')
   assert.ok(vertical.labelX > vertical.x2, 'a vertical link label sits beside, not over, the arrow')
   assert.equal(vertical.labelAlign, 'left')
@@ -843,4 +843,42 @@ test('home reflects lecture progress without a manual refresh', async () => {
   assert.ok(source.includes('response?.ok && typeof onProgressRefresh'), 'refresh only fires after the server accepts the write')
   // Guard against a stale async hop overwriting a freshly switched lesson.
   assert.ok(source.includes('serialAtPost !== deckSerial.current'), 'stale lesson write must not clobber the new one')
+})
+
+test('overview preserves old mistakes past 200 log entries and exposes mistakes list', async (t) => {
+  const { dataDir } = await fixture(t)
+  await appendLog(dataDir, 'vue', {
+    event: 'mistake', kind: 'mistake', lessonId: 'l1', text: 'oldest mistake beyond 200',
+    ts: new Date(2026, 9, 1, 8).toISOString(),
+  })
+  for (let index = 0; index < 210; index += 1) {
+    await appendLog(dataDir, 'vue', {
+      event: 'lesson_progress', lessonId: 'l2', text: `progress ${index}`,
+      ts: new Date(2026, 10, 25, 8, Math.floor(index / 60), index % 60).toISOString(),
+    })
+  }
+  const result = await buildOverview({ dataDir }, 'vue', new Date(2026, 10, 25, 12, 0, 0))
+  assert.equal(result.recent.length, 24)
+  assert.equal(result.mistakes.some((entry) => entry.text === 'oldest mistake beyond 200'), true)
+  assert.equal(result.journal.some((entry) => entry.text === 'oldest mistake beyond 200'), true)
+})
+
+test('client P1 fixes: mastery>=1 filtering, map due filter & details, 404 progress poll, independent baseline lists', async () => {
+  const source = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+  let definition
+  vm.runInNewContext(source, { console, window: { __ModuleLoader__: { load(value) { definition = value } } } }, { filename: 'client.js' })
+  const ui = definition.factory(() => ({ createElement: () => null })).__ui
+
+  const nowMs = Date.parse('2026-12-09T12:00:00.000Z')
+  assert.equal(ui.isReviewCardDue({ mastery: 0.7, nextReviewAt: '2026-12-08T00:00:00.000Z' }, nowMs), true)
+  assert.equal(ui.isReviewCardDue({ mastery: 1, nextReviewAt: '2026-12-08T00:00:00.000Z' }, nowMs), false)
+  assert.equal(ui.isReviewCardDue({ mastery: 0.5, nextReviewAt: '2026-12-10T00:00:00.000Z' }, nowMs), false)
+
+  assert.ok(source.includes('mapFilterDueOnly'), 'KnowledgeMap must provide due-review filter label')
+  assert.ok(source.includes('dlc-mapReview'), 'KnowledgeMap detail aside must render review status block')
+  assert.ok(source.includes('PROGRESS_ROUTE}?subject='), 'loadDeck 404 path must query PROGRESS_ROUTE')
+  assert.equal(source.includes('held[index]'), false, 'LearningNotes must not pair gaps[index] with held[index]')
+  assert.ok(source.includes('dlc-reviewGroups'), 'LearningNotes must render gaps and held independently')
+  assert.ok(source.includes("entry.slideIndex === targetIndex && entry.answer?.scope === 'in'"), 'askQuestion must include in-scope follow-up history from the current slide')
+  assert.ok(source.includes('...(position.practice ? { practice: position.practice } : {})'), 'PLAY_ROUTE payload must include submitted practice outcome')
 })

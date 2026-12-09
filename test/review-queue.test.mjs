@@ -55,7 +55,7 @@ test('the header count is honest and remaining rows are reachable', () => {
   assert.ok(MARKUP.includes('String(dueReview.length).padStart(2, \'0\')'))
   assert.ok(MARKUP.includes('dueReview.length > dueTop.length'), 'a truncated list needs a footer')
   assert.ok(MARKUP.includes("t('reviewQueueMore'"))
-  assert.ok(MARKUP.includes("onNavigate('map')"), 'the footer must lead to the full knowledge map')
+  assert.ok(MARKUP.includes("onNavigate('map', { dueOnly: true })"), 'the footer must lead to the due-filtered knowledge map')
   assert.equal(MARKUP.includes("className: 'dlc-card dlc-reviewQueue'"), false)
 })
 

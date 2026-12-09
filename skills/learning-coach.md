@@ -298,7 +298,7 @@ learn_plan_set(subject:"vue", expectedRevision:7, plan:{...})
 - 课堂交互量：每 2–3 页最多一道内联练习，不要每页都塞练习或追问。宁可少一次互动，也不要打断讲解节奏。
 - 讲义不是进度事实：完成小节仍靠 `learn_verify` / `learn_complete_lesson`，不要因为生成了讲义就标完成。
 - 计划或学习点改过就重新生成一版；旧音频按文本自动区分，不会串页。
-- 发声模式（旧版 `slides` 讲义）只支持小米 MiMo TTS（`mimo-v2.5-tts`）。音色由用户在 DSH 设置里「学习面板设置 → 小米 MiMo 语音」填写，留空即 `mimo_default`；**不要在代码或提示里写死某个音色**。不做声音克隆、语音输入或多说话人。板书模式不调用 TTS，也就不需要先配 Key。
+- 发声模式（旧版 `slides` 讲义）只支持小米 MiMo TTS（`mimo-v2.5-tts`）。音色由用户在 DSH 设置里「学习面板设置 → 小米 MiMo 语音」填写，留空即 `mimo_default`；**不要在代码或提示里写死某个音色**。不做声音克隆、语音输入或多说话人。
 - 不要在对话里假装已经“发声”；只说明去哪里播放、当前音色是什么。TTS 返回 401/403/429 或超时，要把原始错误告诉用户，并引导到 DSH 设置 → 学习面板设置 检查 Key、Base URL 或音色。
 
 ## 学习点：数量、拓展与边界
@@ -478,8 +478,9 @@ learn_self_test(subject:"vue", lessonId:"s1-l1")
   - 跳过：必须给 `reason`；
   - 有核心点没标已讲时，返回里会带提醒——先跟用户确认这些点真的过了再完成。
 - `learn_note(subject, lessonId?, kind, text)`：追加笔记/错题/卡点/想法。
+- `learn_review(subject, action, limit?, lessonId?, point?, mastery?, note?, includeFuture?)`：查看或回写间隔重复复习。`action:"queue"` 生成到期复习队列（`mastery < 1` 且已到期的学习点）；`action:"record"` 回写掌握度（`0..1`）与复习注记。
 - `learn_research(subject, {findings:[{title, url?, question?, note?}], queries?, action?})`：把调研资料落盘到 `research.json`，写计划/讲义前先查；同链接再记会合并，`action:"read"` 只读。
-- `learn_lecture_save(subject, lessonId, title, slides)`：把一节课保存成可播放的讲义。默认板书课堂（页面或 deck 写 `presentation:"board"`）：每板一个学习点，`steps` 3-6 步按“说一步、写一步”组织（`say` 30-400 字 + `write` ≤120 字，`narration`/`body` 自动拼接），每板必须有 `covers`；有 `code` 时用 `codeLines` 按行号追加展示，强调用 `emphasis`（逐字出现在本步 write，style 为 underline/circle/box），有 `figure` 时用 `figureFrame` 指定从哪一帧画起（第一帧必须是空板）。`narration` 是口播稿兼画布主文本，`body` 只作导出摘要；可选 `highlight` 标一页唯一重点（逐字出现在 narration/code/steps.write，最多 40 字），可选 `practice`（单选：question、2-4 个 options、answer 与正确选项文字完全一致、explanation），可选 `figure`（画布 600×520、原点左上，region/box/node/link 加自由 `shapes`：line/arrow/rect/text/polyline），可选 `source`（指到 `learn_research` 记过的一条资料）。旧版发声讲义（`presentation:"slides"`）仍然兼容：`write` 必填、没有 codeLines/figureFrame。
+- `learn_lecture_save(subject, lessonId, title, slides)`：把一节课保存成可播放的讲义。默认板书课堂（页面或 deck 写 `presentation:"board"`）：每板一个学习点，`steps` 3-6 步按“说一步、写一步”组织（`say` 30-400 字 + `write` ≤120 字，`narration`/`body` 自动拼接），每板必须有 `covers`；有 `code` 时用 `codeLines` 按行号追加展示，强调用 `emphasis`（逐字出现在本步 write，style 为 underline/circle/box），有 `figure` 时用 `figureFrame` 指定从哪一帧画起（第一帧必须是空板）。`narration` 是口播稿兼画布主文本，`body` 只作导出摘要；可选 `highlight` 标一页唯一重点（逐字出现在 narration/code/steps.write，最多 40 字），可选 `practice`（单选：question、2-4 个 options、answer 与正确选项文字完全一致、explanation），可选 `figure`（画布 600×520、原点左上，region/box/node/link 加自由 `shapes`：line/arrow/rect/text/brace/polyline），可选 `source`（指到 `learn_research` 记过的一条资料）。旧版发声讲义（`presentation:"slides"`）仍然兼容：`write` 必填、没有 codeLines/figureFrame。
 - `ask_user_question(questions:[...])`：规划四问、计划确认、随堂练习、口头验收、每个点后的节奏卡、课后下一步都用它；每题带唯一的 `id`、`question`，`options` 放 2-4 个单选题选项，多选加 `multi_select:true`，开放题省略 `options` 让用户自定义回答。
 - `todo_write`：不要用。学习进度不是 DSH 任务清单，理由见核心原则 9。
 

@@ -41,7 +41,7 @@ import {
   synthesizeSpeech,
   writeLectureProgress,
 } from '../lib/lecture.js'
-import { normalizePlan, readPlan, savePlan } from '../lib/store.js'
+import { normalizePlan, readLogMistakes, readPlan, savePlan, saveResearch } from '../lib/store.js'
 import { buildOverview } from '../lib/overview.js'
 
 async function fixture(t) {
@@ -912,4 +912,185 @@ test('generateLectureDeck: forward fromLessonId injects bridging text', async (t
   }
   await generateLectureDeck(ctx, { dataDir }, { subject: 'vue', lessonId: 'l2', fromLessonId: 'l1' })
   assert.ok(captured.includes('上一节衔接'), 'bridging block must appear in the prompt')
+})
+
+test('generateLectureDeck acquires lock and writes planning progress before model resolution', async (t) => {
+  const { dataDir } = await fixture(t)
+  let releaseLlm
+  const wait = new Promise((resolve) => { releaseLlm = resolve })
+  const ctx = {
+    get(name) {
+      if (name === 'llm') {
+        return {
+          async *stream() {
+            await wait
+            yield { type: 'text-delta', text: JSON.stringify(deckInput()) }
+          },
+        }
+      }
+      if (name === 'agentDefaultModel') return { currentSelection: () => ({ provider: 'p', model: 'm' }) }
+      return null
+    },
+  }
+  const firstRun = generateLectureDeck(ctx, { dataDir }, { subject: 'vue', lessonId: 'l1' })
+  await new Promise((resolve) => setTimeout(resolve, 25))
+  const progress = await readLectureProgress(dataDir, 'vue', 'l1')
+  assert.equal(progress?.phase, 'planning')
+  await assert.rejects(
+    () => generateLectureDeck(ctx, { dataDir }, { subject: 'vue', lessonId: 'l1' }),
+    (error) => error?.status === 409,
+  )
+  releaseLlm()
+  await firstRun
+})
+
+test('generateLectureDeck injects goal.baseline and research.json and hints slide.source', async (t) => {
+  const { dataDir } = await fixture(t)
+  const plan = await readPlan(dataDir, 'vue')
+  plan.goal.baseline = {
+    probedAt: '2026-12-09T00:00:00.000Z',
+    method: 'probe',
+    summary: 'Knows ref basics, confuses computed vs method.',
+    held: ['ref reactivity'],
+    gaps: ['computed caching vs method re-run'],
+  }
+  await savePlan(dataDir, plan)
+  await saveResearch(dataDir, 'vue', {
+    queries: ['vue computed caching'],
+    findings: [{
+      question: 'Why does computed cache?',
+      title: 'Vue Computed Properties Guide',
+      url: 'https://vuejs.org/guide/essentials/computed.html',
+      note: 'Computed properties are cached based on their reactive dependencies.',
+    }],
+  })
+  let captured = ''
+  const ctx = {
+    get(name) {
+      if (name === 'llm') {
+        return {
+          async *stream(options) {
+            captured = JSON.stringify(options.messages)
+            yield { type: 'text-delta', text: JSON.stringify(deckInput()) }
+          },
+        }
+      }
+      if (name === 'agentDefaultModel') return { currentSelection: () => ({ provider: 'p', model: 'm' }) }
+      return null
+    },
+  }
+  await generateLectureDeck(ctx, { dataDir }, { subject: 'vue', lessonId: 'l1' })
+  assert.ok(captured.includes('ref reactivity'), 'baseline held anchors must be injected')
+  assert.ok(captured.includes('computed caching vs method re-run'), 'baseline gaps must be injected')
+  assert.ok(captured.includes('Vue Computed Properties Guide'), 'research findings must be injected')
+  assert.ok(captured.includes('slide.source') || captured.includes('source（'), 'prompt must instruct filling slide.source')
+})
+
+test('PLAY_ROUTE lowers initial mastery on missed or skipped practice and logs deduplicated mistake', async (t) => {
+  const { dataDir } = await fixture(t)
+  await saveLecture(dataDir, {
+    subject: 'vue',
+    lessonId: 'l1',
+    title: 'Computed',
+    slides: [{
+      id: 's1',
+      title: 'Cache check',
+      covers: [1, 2],
+      body: 'computed caches values.',
+      narration: 'computed caches values.',
+      practice: {
+        question: 'computed 会缓存吗？',
+        options: ['会', '不会'],
+        answer: '会',
+        explanation: '依赖不变时复用缓存。',
+      },
+    }],
+  })
+  const handler = createLecturePlayHandler({ dataDir })
+  const callPlay = async (body) => {
+    const state = { status: 0, body: '' }
+    const req = {
+      method: 'POST',
+      async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)) },
+    }
+    const res = {
+      writeHead(status) { state.status = status },
+      end(chunk) { state.body = chunk || '' },
+    }
+    await handler(req, res)
+    return { status: state.status, json: JSON.parse(state.body) }
+  }
+
+  const first = await callPlay({
+    subject: 'vue',
+    lessonId: 'l1',
+    pageIndex: 0,
+    ratio: 1,
+    practice: {
+      question: 'computed 会缓存吗？',
+      choice: '不会',
+      answer: '会',
+      skipped: false,
+      correct: false,
+    },
+  })
+  assert.equal(first.status, 200)
+  assert.equal(first.json.changed, true)
+  assert.equal(first.json.mistakeLogged, true)
+
+  const plan = await readPlan(dataDir, 'vue')
+  assert.equal(plan.stages[0].lessons[0].progress.review['1'].mastery, 0.35)
+  assert.equal(plan.stages[0].lessons[0].progress.review['2'].mastery, 0.35)
+
+  // Re-posting the same missed slide practice must not create duplicate mistake entries.
+  const second = await callPlay({
+    subject: 'vue',
+    lessonId: 'l1',
+    pageIndex: 0,
+    ratio: 1,
+    practice: {
+      question: 'computed 会缓存吗？',
+      choice: '不会',
+      answer: '会',
+      skipped: false,
+      correct: false,
+    },
+  })
+  assert.equal(second.status, 200)
+  assert.equal(second.json.mistakeLogged, false)
+
+  const mistakes = await readLogMistakes(dataDir, 'vue')
+  assert.equal(mistakes.length, 1)
+  assert.equal(mistakes[0].errorType, 'practice')
+  assert.deepEqual(mistakes[0].points, [1, 2])
+})
+
+test('buildOverview marks lessons with saved lectures via hasLecture while ignoring progress files', async (t) => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lc-lecture-has-'))
+  t.after(() => fs.rm(dataDir, { recursive: true, force: true }))
+  const { plan } = normalizePlan('vue', {
+    title: 'Has lecture fixture',
+    goal: { summary: 'Learn computed', level: 'beginner', timeBudget: '1h/day', success: ['build'] },
+    stages: [{
+      id: 's1',
+      title: 'Basics',
+      lessons: [
+        { id: 'l1', title: 'Computed', points: ['derived', 'cache', 'watch', 'persist'] },
+        { id: 'l2', title: 'Watch', points: ['source', 'callback', 'flush', 'cleanup'] },
+      ],
+    }],
+  })
+  await savePlan(dataDir, plan)
+
+  const base = await buildOverview({ dataDir }, 'vue')
+  assert.equal(base.plan.stages[0].lessons[0].hasLecture, false)
+  assert.equal(base.plan.stages[0].lessons[1].hasLecture, false)
+
+  await saveLecture(dataDir, deckInput({ lessonId: 'l1' }))
+  await writeLectureProgress(dataDir, { subject: 'vue', lessonId: 'l2', phase: 'writing', done: 1, total: 5 })
+
+  const after = await buildOverview({ dataDir }, 'vue')
+  assert.equal(after.plan.stages[0].lessons[0].hasLecture, true)
+  assert.equal(after.plan.stages[0].lessons[1].hasLecture, false)
+  assert.equal(after.current.lesson.hasLecture, true)
 })

@@ -404,3 +404,122 @@ test('code and practice sit side by side with a gutter that padding cannot eat',
   assert.match(source, /boxSizing: 'border-box'/, 'the card declares its own box model')
   assert.match(source, /\.dlc-boardWorld,\.dlc-boardWorld \*\{box-sizing:border-box\}/, 'the board overrides the host box model')
 })
+
+test('figure links distinguish solid link vs dashed reference in SVG and Canvas export', async () => {
+  const source = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+  assert.ok(source.includes("link.kind === 'reference' ? 'is-reference' : 'is-solid'"), 'SVG links must distinguish solid vs reference')
+  assert.ok(source.includes("ctx.setLineDash(link.kind === 'reference' ? [6, 4] : [])"), 'Canvas export links must distinguish solid vs reference')
+  assert.ok(source.includes('.dlc-figLink.is-reference{stroke-dasharray:6 4'), 'reference links keep dashed flow style')
+  assert.ok(source.includes('.dlc-figLink.is-solid{stroke-dasharray:none;animation:none}'), 'regular links render solid')
+  assert.equal(source.includes('item.label.length > 6'), false, 'Canvas export must not hard-truncate node labels to 6 chars')
+})
+
+test('code and figure cards keep their fixed board height and figureNodeHeight stays synced with layoutFigure', async () => {
+  const client = await loadClient()
+  const figure = {
+    caption: '同步高度',
+    regions: [{ id: 'mem', label: '内存', x: 20, y: 20, w: 320, h: 380 }],
+    boxes: [{ id: 'b1', region: 'mem', value: 'x = 1' }],
+    nodes: [{ id: 'n1', region: 'mem', x: 160, y: 80, label: 'longNodeName' }],
+    frames: [{ show: ['b1', 'n1'] }],
+  }
+  const layout = client.__board.layoutFigure(figure, 0)
+  const height = client.__board.figureNodeHeight(figure)
+  assert.equal(height, Math.max(180, layout.height + 76))
+
+  const source = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+  assert.equal(source.includes("height: 'auto', minHeight: 120"), false, 'code card must not override node.h with height:auto')
+  assert.equal(source.includes("height: 'auto', minHeight: 180"), false, 'figure card must not override node.h with height:auto')
+  assert.equal(source.includes('height:auto!important'), false, 'CSS must not force height:auto on code cards')
+})
+
+test('buildBoard arranges 2+ slides in a 2-column wrapping grid without row overlap', async () => {
+  const client = await loadClient()
+  const slides = Array.from({ length: 5 }, (_, index) => ({
+    ...boardSlide({
+      id: `s${index + 1}`,
+      title: `第 ${index + 1} 块板`,
+      steps: [
+        { say: '这一步讲一个点。', write: `第 ${index + 1} 块第一步`, codeLines: [1] },
+        { say: '这一步再讲一点。', write: `第 ${index + 1} 块第二步`, codeLines: [2] },
+      ],
+    }),
+  }))
+  const deck = normalizeLecture({ subject: 'vue', lessonId: 'l1', title: '网格板书', presentation: 'board', slides })
+  const board = client.__board.buildBoard(deck)
+  assert.equal(board.cols, 2)
+  assert.equal(board.width, 2124, '2-column width must stay bounded regardless of slide count')
+  assert.equal(board.sheets[0].y, board.sheets[1].y, 'row 0 sheets align horizontally')
+  assert.equal(board.sheets[2].y, board.sheets[3].y, 'row 1 sheets align horizontally')
+  assert.ok(board.sheets[2].y > Math.max(board.sheets[0].y + board.sheets[0].h, board.sheets[1].y + board.sheets[1].h), 'row 1 starts cleanly below row 0')
+  assert.ok(board.sheets[4].y > Math.max(board.sheets[2].y + board.sheets[2].h, board.sheets[3].y + board.sheets[3].h), 'row 2 starts cleanly below row 1')
+
+  const byId = new Map(board.nodes.map((node) => [node.id, node]))
+  const sameRowLink = board.links.find((link) => link.id === 's1:chain')
+  const wrapLink = board.links.find((link) => link.id === 's2:chain')
+  assert.equal(sameRowLink.viaY, undefined)
+  assert.ok(Number.isFinite(wrapLink.viaY), 'cross-row chain link routes through inter-row gutter')
+  assert.ok(wrapLink.viaY > board.sheets[1].y + board.sheets[1].h && wrapLink.viaY < board.sheets[2].y)
+  assert.match(client.__board.wirePath(wrapLink, byId), new RegExp(`V ${wrapLink.viaY}`))
+})
+
+test('exportScaleForBoard keeps multi-row boards sharp without hitting browser canvas caps', async () => {
+  const client = await loadClient()
+  const { exportScaleForBoard } = client.__board
+  assert.equal(exportScaleForBoard({ width: 2124, height: 3200 }), 2)
+  const tallScale = exportScaleForBoard({ width: 2124, height: 9000 })
+  assert.ok(tallScale > 1.5 && tallScale <= 2, `expected sharp scale > 1.5, got ${tallScale}`)
+  assert.ok(2124 * tallScale <= 16000 && 9000 * tallScale <= 16000)
+})
+
+test('figure layout separates hash buckets from right-hand chain nodes, keeps short links forward, and bows bidirectional links', async () => {
+  const client = await loadClient()
+  const { layoutFigure, figureLinkPath } = client.__board
+
+  // Hash-chaining figure: boxes on left + chain node on right in the same region.
+  const chainLayout = layoutFigure({
+    regions: [{ id: 'ch', label: '链地址法', x: 30, y: 70, w: 540, h: 240 }],
+    boxes: [
+      { id: 'b0', region: 'ch', row: 2, value: '桶 0：空' },
+      { id: 'b1', region: 'ch', row: 1, value: '桶 1：alice' },
+      { id: 'b2', region: 'ch', row: 0, value: '桶 2：bob' },
+    ],
+    nodes: [{ id: 'n1', region: 'ch', x: 380, y: 140, label: 'carol（同落桶 1）', shape: 'box' }],
+    links: [{ from: 'b1', to: 'n1', kind: 'link', label: '冲突挂链表' }],
+  }, 0)
+  const b1 = chainLayout.byId.get('b1').rect
+  const n1 = chainLayout.byId.get('n1').rect
+  assert.ok(b1.x + b1.w < n1.x, 'bucket box must shrink clear of right-hand chain node')
+  assert.ok(n1.w > 56, 'long box node label expands node width instead of overflowing 56px')
+  const edge = chainLayout.links[0].geom
+  assert.ok(edge.x1 >= b1.x + b1.w && edge.x2 <= n1.x && edge.x2 > edge.x1, 'link arrows strictly left-to-right across the gap')
+  assert.ok(chainLayout.byId.get('ch') === undefined)
+
+  // Short vertical tree edge (19px gap) must stay forward, never inverted.
+  const tight = figureLinkPath(
+    { x: 155, y: 190, w: 56, h: 56 },
+    { x: 95, y: 265, w: 56, h: 56 },
+  )
+  assert.ok(tight.y2 > tight.y1, 'tight vertical tree link must still point downward')
+
+  // Bidirectional pair must curve onto opposite sides with distinct label anchors.
+  const bi = layoutFigure({
+    regions: [{ id: 'loop', x: 40, y: 75, w: 520, h: 210 }],
+    nodes: [
+      { id: 'p', region: 'loop', x: 165, y: 25, label: '父组件 App.vue (持有 todos)', shape: 'box' },
+      { id: 'c', region: 'loop', x: 165, y: 145, label: '子组件 TodoItem (触发 emit)', shape: 'box' },
+    ],
+    links: [
+      { from: 'p', to: 'c', kind: 'link', label: ':todo 下行' },
+      { from: 'c', to: 'p', kind: 'reference', label: "emit('toggle', id) 上行" },
+    ],
+  }, 0)
+  assert.notEqual(bi.links[0].geom.c1x, bi.links[1].geom.c1x, 'bidirectional edges bow apart horizontally')
+  assert.ok(Math.abs(bi.links[0].geom.labelX - bi.links[1].geom.labelX) > 30, 'bidirectional link labels sit on opposite sides')
+
+  // Rect shapes wrap multi-line text into lines for both SVG and Canvas renderers.
+  const multiRect = layoutFigure({
+    shapes: [{ id: 'pt', type: 'rect', x: 40, y: 40, w: 150, h: 54, text: '页表[3] → PFN=9\n(有效 + 可读写)' }],
+  }, 0)
+  assert.equal(multiRect.shapes[0].lines.length, 2)
+})

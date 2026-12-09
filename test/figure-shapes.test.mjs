@@ -207,3 +207,64 @@ test('shapes are capped and an empty figure still fails', () => {
     /必须有 regions/,
   )
 })
+
+test('boxes and right-hand nodes in the same region auto-fit without overlap, while colliding nodes are rejected', () => {
+  const hashChain = normalizeFigure({
+    caption: '链地址法',
+    regions: [{ id: 'ch', label: '桶数组', x: 30, y: 20, w: 540, h: 220 }],
+    boxes: [
+      { id: 'b0', region: 'ch', row: 2, value: '桶 0：空' },
+      { id: 'b1', region: 'ch', row: 1, value: '桶 1：alice' },
+      { id: 'b2', region: 'ch', row: 0, value: '桶 2：bob' },
+    ],
+    nodes: [
+      { id: 'n1', region: 'ch', x: 380, y: 120, label: 'carol（同落桶 1）', shape: 'box' },
+    ],
+    links: [{ from: 'b1', to: 'n1', kind: 'link', label: '冲突挂链表' }],
+  })
+  assert.equal(hashChain.boxes.length, 3)
+
+  assert.throws(
+    () => normalizeFigure({
+      caption: '重叠节点',
+      regions: [{ id: 'r', x: 0, y: 0, w: 400, h: 200 }],
+      nodes: [
+        { id: 'a', region: 'r', x: 40, y: 40, label: 'A' },
+        { id: 'b', region: 'r', x: 60, y: 50, label: 'B' },
+      ],
+    }),
+    /位置重叠/,
+  )
+
+  assert.throws(
+    () => normalizeFigure({
+      caption: '格子节点重叠',
+      regions: [{ id: 'r', x: 0, y: 0, w: 400, h: 200 }],
+      boxes: [{ id: 'box0', region: 'r', row: 0, value: '0' }],
+      nodes: [{ id: 'n0', region: 'r', x: 20, y: 140, label: '撞到格子' }],
+    }),
+    /重叠/,
+  )
+
+  assert.throws(
+    () => normalizeFigure({
+      caption: '节点越界',
+      regions: [{ id: 'r', x: 500, y: 0, w: 100, h: 120 }],
+      nodes: [{ id: 'n0', region: 'r', x: 60, y: 20, label: 'out' }],
+    }),
+    /超出画布宽度/,
+  )
+})
+
+test('boxes accept optional width and nodes accept optional width/height', () => {
+  const fig = normalizeFigure({
+    caption: '显式尺寸',
+    regions: [{ id: 'r', x: 20, y: 20, w: 500, h: 200 }],
+    boxes: [{ id: 'b0', region: 'r', row: 0, w: 160, value: 'bucket 0' }],
+    nodes: [{ id: 'n0', region: 'r', x: 240, y: 100, w: 140, h: 64, label: '自定义宽节点' }],
+    links: [{ from: 'b0', to: 'n0', kind: 'link' }],
+  })
+  assert.equal(fig.boxes[0].w, 160)
+  assert.equal(fig.nodes[0].w, 140)
+  assert.equal(fig.nodes[0].h, 64)
+})
