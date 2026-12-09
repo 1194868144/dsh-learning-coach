@@ -139,3 +139,38 @@ test('knowledge route is GET-only JSON', async (t) => {
   assert.equal(bad.status, 405)
   assert.equal(bad.headers.allow, 'GET')
 })
+
+test('a lesson with acceptance is not verified unless its latest verify passed', () => {
+  const { plan } = normalizePlan('vue', {
+    title: 'Acceptance verification',
+    goal: { summary: 'Build' },
+    stages: [{
+      id: 's1',
+      title: 'Basics',
+      lessons: [{
+        id: 'l1',
+        title: 'Computed',
+        points: ['ref', 'computed', 'watch', 'effect'],
+        acceptance: {
+          command: 'node check.mjs',
+          cwd: 'exercises/l1',
+          selfTest: { command: 'node selftest.mjs' },
+        },
+      }],
+    }],
+  })
+  const lesson = plan.stages[0].lessons[0]
+  lesson.status = 'done'
+  lesson.progress = { learnedPoints: [1, 2, 3, 4] }
+
+  const unverified = buildGraph(plan)
+  assert.equal(unverified.summary.verified, 0)
+  assert.equal(unverified.nodes.find((node) => node.id === 'lesson:l1').verified, false)
+  assert.equal(unverified.nodes.find((node) => node.id === 'point:l1:1').status, 'learned')
+
+  lesson.lastVerify = { pass: true, at: '2026-12-01T00:00:00.000Z', structureKey: structureKey(lesson) }
+  const verified = buildGraph(plan)
+  assert.equal(verified.summary.verified, 4)
+  assert.equal(verified.nodes.find((node) => node.id === 'lesson:l1').verified, true)
+  assert.equal(verified.nodes.find((node) => node.id === 'point:l1:1').status, 'verified')
+})

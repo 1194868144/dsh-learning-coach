@@ -501,13 +501,11 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(exported.__board.stepWindows(stepDeck.slides[0].steps).at(-1).end, 1)
 })
 
-test('lecture entry points open the player instead of a new chat session', async () => {
+test('home keeps dual chat/lecture entries and board voice cache clears on switch/unmount', async () => {
   const source = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
 
-  // Both "继续学习" and the knowledge map's "去这一节" used to call
-  // openChat -> workspace.startSession, which turned every lesson into a
-  // one-question-at-a-time chat. Assert the *entry* wiring no longer does
-  // that — openChat still exists for plan creation and probes.
+  // Knowledge map "去这一节" opens the lecture player; home keeps both
+  // "继续课堂（对话）" (openSession -> openChat) and "听讲义" (openLecture).
   const openLessonBody = source.slice(
     source.indexOf('const openLesson = React.useCallback'),
     source.indexOf('const startProbe = React.useCallback'),
@@ -520,7 +518,41 @@ test('lecture entry points open the player instead of a new chat session', async
     source.indexOf('const openSession = React.useCallback'),
     source.indexOf('const createPlan = React.useCallback'),
   )
-  assert.ok(openSessionBody.includes('openLessonLecture'), 'continue-learning must open the player')
+  assert.ok(openSessionBody.includes('openChat(continuePrompt)'), 'continue-in-chat must open chat with continuePrompt')
+
+  const homeActions = source.slice(
+    source.indexOf("className: 'dlc-homeActions'"),
+    source.indexOf("className: 'dlc-homeProgress'"),
+  )
+  assert.ok(homeActions.includes("t('continueSimple')"), 'home must render continue-in-chat button')
+  assert.ok(homeActions.includes("t('listenLecture')"), 'home must render listen-lecture button')
+
+  // Board voice cache must isolate keys by lesson and revoke Object URLs on
+  // lesson switch and player unmount to prevent cross-lesson audio leaks.
+  const prepareVoiceBody = source.slice(
+    source.indexOf('const prepareBoardVoice = React.useCallback'),
+    source.indexOf('// The voice drives the walk'),
+  )
+  assert.ok(prepareVoiceBody.includes('${lessonKey}:${target}:${cursor}'), 'board voice cache key must include lesson id')
+
+  const clearVoiceBody = source.slice(
+    source.indexOf('const clearBoardVoiceCache = React.useCallback'),
+    source.indexOf('const loadDeck = React.useCallback'),
+  )
+  assert.ok(clearVoiceBody.includes('URL.revokeObjectURL'), 'cache cleanup must revoke object URLs')
+  assert.ok(clearVoiceBody.includes('cache.clear()'), 'cache cleanup must clear the map')
+
+  const loadDeckHead = source.slice(
+    source.indexOf('const loadDeck = React.useCallback'),
+    source.indexOf('setStarted(false)'),
+  )
+  assert.ok(loadDeckHead.includes('clearBoardVoiceCache()'), 'loadDeck must clear board voice cache on lesson switch')
+
+  const unmountBody = source.slice(
+    source.indexOf('loadDeck();'),
+    source.indexOf('}, [loadDeck, flushPosition, clearBoardVoiceCache]);'),
+  )
+  assert.ok(unmountBody.includes('clearBoardVoiceCache()'), 'unmount cleanup must clear board voice cache')
 
   // The player needs a pinned lesson and writes progress back.
   assert.ok(source.includes('setLectureLessonId'), 'player must accept a pinned lesson')

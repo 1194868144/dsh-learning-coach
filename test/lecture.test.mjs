@@ -679,7 +679,7 @@ test('a partly played lesson is not marked done', async (t) => {
   assert.equal((await readPlan(dataDir, 'vue')).stages[0].lessons[0].status, 'todo')
 })
 
-test('finishing every point completes the lesson and moves the overview percent', async (t) => {
+test('finishing every point advances overview percent without bypassing acceptance', async (t) => {
   const { dataDir } = await fixture(t)
   const handler = createLecturePlayHandler({ dataDir })
 
@@ -688,19 +688,19 @@ test('finishing every point completes the lesson and moves the overview percent'
     await handler(jsonRequest({ subject: 'vue', lessonId: 'l1', points }), r)
     assert.equal(r.status, 200)
   }
-  // All points covered but not explicitly finished yet: still todo.
   assert.equal((await readPlan(dataDir, 'vue')).stages[0].lessons[0].status, 'todo')
 
   const done = response()
   await handler(jsonRequest({ subject: 'vue', lessonId: 'l1', done: true }), done)
-  assert.equal(JSON.parse(done.body).completed, true)
+  assert.equal(JSON.parse(done.body).completed, false)
 
   const plan = await readPlan(dataDir, 'vue')
-  assert.equal(plan.stages[0].lessons[0].status, 'done')
+  assert.equal(plan.stages[0].lessons[0].status, 'todo')
+  assert.deepEqual(plan.stages[0].lessons[0].progress.learnedPoints, [1, 2, 3, 4])
 
   const overview = await buildOverview({ dataDir }, 'vue')
   assert.equal(overview.progress.percent, 100)
-  assert.equal(overview.progress.done, 1)
+  assert.equal(overview.progress.done, 0)
 })
 
 test('play rejects an out-of-range point without corrupting the plan', async (t) => {
@@ -775,13 +775,48 @@ test('coverage is derived from play position, not from model-supplied covers', a
   const half = await play({ pageIndex: 3, ratio: 1 })
   assert.deepEqual(half.coveredPoints, [1, 2])
 
-  // Finishing the deck covers everything and completes the lesson.
+  // Finishing the deck covers every point without marking the lesson done.
   const all = await play({ pageIndex: 7, ratio: 1, done: true })
   assert.deepEqual(all.coveredPoints, [1, 2, 3, 4])
-  assert.equal(all.completed, true)
+  assert.equal(all.completed, false)
 
   const overview = await buildOverview({ dataDir }, 'vue')
   assert.equal(overview.progress.percent, 100)
+  assert.equal(overview.progress.done, 0)
+})
+
+test('a lesson with acceptance keeps status todo after playing the whole lecture', async (t) => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lc-lecture-acc-'))
+  t.after(() => fs.rm(dataDir, { recursive: true, force: true }))
+  const { plan } = normalizePlan('vue', {
+    title: 'Acceptance fixture',
+    goal: { summary: 'Learn computed', level: 'beginner', timeBudget: '1h/day', success: ['build'] },
+    stages: [{
+      id: 's1',
+      title: 'Basics',
+      lessons: [{
+        id: 'l1',
+        title: 'Computed',
+        points: ['derived', 'cache', 'watch', 'persist'],
+        acceptance: {
+          command: 'node check.mjs',
+          cwd: 'exercises/l1',
+          selfTest: { command: 'node selftest.mjs' },
+        },
+      }],
+    }],
+  })
+  await savePlan(dataDir, plan)
+
+  const handler = createLecturePlayHandler({ dataDir })
+  const res = response()
+  await handler(jsonRequest({ subject: 'vue', lessonId: 'l1', points: [1, 2, 3, 4], done: true }), res)
+  const body = JSON.parse(res.body)
+  assert.equal(body.completed, false)
+  assert.deepEqual(body.learned, [1, 2, 3, 4])
+
+  const saved = await readPlan(dataDir, 'vue')
+  assert.equal(saved.stages[0].lessons[0].status, 'todo')
 })
 
 test('pointsCoveredAt is monotonic and respects explicit covers', () => {

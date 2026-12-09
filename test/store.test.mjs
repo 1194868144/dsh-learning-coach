@@ -15,6 +15,7 @@ import {
   nextLessonOf,
   listSubjects,
   logPath,
+  markLessonDone,
   markPointLearned,
   normalizePlan,
   planMarkdownPath,
@@ -381,4 +382,36 @@ test('nextLessonOf walks plan order across stages, returns null at the end', () 
   assert.equal(nextLessonOf(plan, 's1-l2').lesson.id, 's2-l1', 'crosses stage')
   assert.equal(nextLessonOf(plan, 's2-l1'), null)
   assert.equal(nextLessonOf(plan, 'missing'), null)
+})
+
+test('markLessonDone refuses to bypass automated or oral acceptance', () => {
+  const { plan } = normalizePlan('vue', planInput(), null)
+  const scripted = plan.stages[0].lessons[0]
+  scripted.progress = { learnedPoints: [1, 2, 3, 4] }
+
+  // Scripted acceptance present, no passing verify -> stays todo.
+  assert.equal(markLessonDone(plan, 'l1').completed, false)
+  assert.equal(scripted.status, 'todo')
+
+  // Stale verify -> still refused.
+  scripted.lastVerify = { pass: true, structureKey: 'stale-key' }
+  assert.equal(markLessonDone(plan, 'l1').completed, false)
+  assert.equal(scripted.status, 'todo')
+
+  // Matching passing verify -> allowed.
+  scripted.lastVerify = { pass: true, structureKey: structureKey(scripted) }
+  assert.equal(markLessonDone(plan, 'l1').completed, true)
+  assert.equal(scripted.status, 'done')
+
+  // Oral acceptance (no acceptance object): refuses without evidence, allows with evidence.
+  const oralPlan = normalizePlan('history', {
+    title: 'History',
+    goal: { summary: 'Learn', success: ['pass'] },
+    stages: [{ id: 's1', title: 'S1', lessons: [{ id: 'l1', title: 'L1', points: ['a', 'b', 'c', 'd'] }] }],
+  }, null).plan
+  oralPlan.stages[0].lessons[0].progress = { learnedPoints: [1, 2, 3, 4] }
+  assert.equal(markLessonDone(oralPlan, 'l1').completed, false)
+  assert.equal(oralPlan.stages[0].lessons[0].status, 'todo')
+  assert.equal(markLessonDone(oralPlan, 'l1', { evidence: 'Answered 3 oral questions accurately.' }).completed, true)
+  assert.equal(oralPlan.stages[0].lessons[0].status, 'done')
 })

@@ -70,3 +70,9 @@ test('the queue stays readable at tablet and phone widths', () => {
   assert.match(phone, /\.dlc-reviewHead\{flex-direction:column/)
   assert.match(phone, /\.dlc-reviewItem\{grid-template-columns:22px minmax\(0,1fr\) auto/)
 })
+
+test('clicking a review row jumps to chat prefilled with that learning point for learn_review', () => {
+  assert.ok(MARKUP.includes('onReviewLesson(item)'), 'review row must pass the full review item including point')
+  assert.ok(SOURCE.includes('onReviewLesson: openReview'), 'home must wire review queue clicks to openReview')
+  assert.ok(SOURCE.includes("t('reviewPointPrompt'"), 'openReview must prefill the review point prompt')
+})

@@ -66,33 +66,37 @@ function actionsCall() {
   return balancedCall(overlay, callAt).text
 }
 
-test('the next-lecture button is the card primary and sits on its own full-width row', () => {
+test('the practice/verify chat button is the card primary and sits on its own full-width row', () => {
   const overlay = completionOverlay()
   const nextAt = overlay.indexOf('dlc-startNext')
-  assert.ok(nextAt > 0, '生成讲义 must render its own full-width call-to-action')
+  assert.ok(nextAt > 0, 'the primary CTA must render its own full-width call-to-action')
 
   const call = balancedCall(overlay, overlay.lastIndexOf('h(', nextAt)).text
-  assert.match(call, /generateLecture/, 'the call-to-action must be the next-lecture button')
-  assert.match(call, /dlc-primary/, '生成讲义 is the action that moves the learner forward')
+  assert.match(call, /boardGoVerify/, 'the call-to-action must be the practice/verify chat button')
+  assert.match(call, /onPracticeChat/, 'the primary CTA must open chat prefilled for the current lesson')
+  assert.match(call, /dlc-primary/, 'practice & verify in chat is the action that closes the loop')
 
-  // It must NOT be a child of the wrapping row: that is what pushed it onto a
-  // left-aligned orphan line in the reported defect.
   assert.doesNotMatch(
     actionsCall(),
-    /generateLecture/,
-    '生成讲义 must stay out of the secondary row — nesting it back in restores the orphan line',
+    /boardGoVerify/,
+    'the primary CTA must stay out of the secondary wrapping row',
   )
 })
 
 test('the secondary row carries only secondary buttons', () => {
   const row = actionsCall()
-  const labels = { boardReplay: "t('boardReplay')", back: "t('back')", boardExport: "t('boardExport')" }
+  const labels = {
+    boardReplay: "t('boardReplay')",
+    back: "t('back')",
+    boardExport: "t('boardExport')",
+    generateLecture: "t('generateLecture')",
+  }
   for (const [name, needle] of Object.entries(labels)) {
     assert.ok(row.includes(needle), `${name} must stay reachable from the completion card`)
   }
   const primaries = (row.match(/dlc-primary/g) || []).length
   assert.equal(primaries, 0, `the secondary row must not offer a competing primary action, found ${primaries}`)
-  assert.match(row, /dlc-secondary/, '重播本节 / 返回面板 / 导出 JPG share the secondary style')
+  assert.match(row, /dlc-secondary/, 'secondary actions share the secondary style')
 })
 
 test('the completion card offers exactly one primary action overall', () => {
