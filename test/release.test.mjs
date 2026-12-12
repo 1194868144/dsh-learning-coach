@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { gzipSync } from 'node:zlib'
 import test from 'node:test'
 import {
@@ -269,4 +270,16 @@ test('token help includes a permanent replacement link and rerun instructions wi
   assert.match(help, /Bypass two-factor authentication/)
   assert.match(help, /Re-run all jobs/)
   assert.doesNotMatch(help, /fake-token-for-test/)
+})
+
+test('release workflow gates on both platforms before it publishes', async () => {
+  const workflow = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
+  // The publish job must wait for a test job that runs on both platforms: the
+  // Windows-only gate this workflow used to have could not catch a Linux-only
+  // failure, so a tag could publish code that CI would have rejected.
+  assert.match(workflow, /needs: test/)
+  assert.match(workflow, /windows-latest/)
+  assert.match(workflow, /ubuntu-latest/)
+  assert.match(workflow, /matrix/)
+  assert.match(workflow, /npm\.cmd/)
 })

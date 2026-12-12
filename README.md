@@ -396,7 +396,7 @@ locale/         # 中英文文案
 
 ## 发布到 GitHub 与 npm
 
-推送正式版本标签后，GitHub Actions 会执行发布前测试（Windows）、打包检查、npm 发布与公开可用性确认，再创建 GitHub Release；日常 CI 在 Windows 与 Linux 两个平台运行同一套测试。也支持手动仅预检和失败后按原标签重跑。
+推送正式版本标签后，GitHub Actions 会在 Windows 与 Linux 上各跑一遍测试（任一失败即中止），再做打包检查、npm 发布与公开可用性确认，最后创建 GitHub Release；日常 CI 跑的是同一套测试。也支持手动仅预检和失败后按原标签重跑。
 
 - [完整发布步骤与失败重试](https://github.com/1194868144/dsh-learning-coach/blob/main/docs/RELEASING.md)
 - [运行联合发布 / 仅预检](https://github.com/1194868144/dsh-learning-coach/actions/workflows/release.yml)

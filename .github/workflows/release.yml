@@ -25,8 +25,48 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Both platforms must pass before anything is published. The Windows-only run
+  # this workflow used to do could not catch a Linux-only failure (process-group
+  # cleanup, path handling), so the gate now matches what CI actually proves.
+  test:
+    name: Test ${{ matrix.os }} before publishing
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            npm: npm.cmd
+          - os: ubuntu-latest
+            npm: npm
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      TEMP: ${{ github.workspace }}/.task-artifacts/verify-${{ github.run_id }}-${{ github.run_attempt }}/tmp
+      TMP: ${{ github.workspace }}/.task-artifacts/verify-${{ github.run_id }}-${{ github.run_attempt }}/tmp
+      TMPDIR: ${{ github.workspace }}/.task-artifacts/verify-${{ github.run_id }}-${{ github.run_attempt }}/tmp
+      NPM_CONFIG_CACHE: ${{ github.workspace }}/.task-artifacts/verify-${{ github.run_id }}-${{ github.run_attempt }}/npm-cache
+      NPM_CONFIG_LOGS_MAX: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Tag pushes check out the tag's commit; a manual run checks out the
+          # tag named in the input. A missing tag fails this job, so nothing is
+          # published from a ref that cannot be resolved.
+          ref: ${{ github.event_name == 'push' && github.sha || format('refs/tags/{0}', inputs.tag) }}
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Prepare test directory
+        run: |
+          node -e "require('node:fs').mkdirSync(process.env.TEMP, { recursive: true })"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.x'
+      - name: Test the exact commit that is about to be published
+        run: ${{ matrix.npm }} test
+
   release:
-    name: Test, publish npm, then create GitHub Release
+    name: Publish npm, then create GitHub Release
+    needs: test
     runs-on: windows-latest
     timeout-minutes: 30
     permissions:
@@ -72,10 +112,6 @@ jobs:
           path: package-source
           persist-credentials: false
           fetch-depth: 1
-
-      - name: Run plugin tests on Windows
-        working-directory: package-source
-        run: npm.cmd test
 
       - name: Validate manifest and pack distribution
         run: node release-tools/.github/scripts/release.mjs prepare
