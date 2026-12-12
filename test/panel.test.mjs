@@ -421,8 +421,27 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(source.includes("register('settings.section', { id: 'learning-panel'"), true)
   assert.equal(source.includes("register('settings.section.icon', { id: 'learning-panel'"), true)
   assert.equal(source.includes("settingsNav: '学习面板设置'"), true)
-  assert.equal(source.includes('h(SpeechSettings, { t, onSaved: setConfig })'), true)
-  assert.equal(source.includes('h(ModelSettings, { t })'), true)
+  // Each embedded form reports its stored value up, so the collapsed row can
+  // show what is configured without opening it.
+  assert.equal(source.includes('h(SpeechSettings, { t, onSummary: reporters.voice })'), true)
+  assert.equal(source.includes('h(ModelSettings, { t, onSummary: reporters.model })'), true)
+
+  // Sections collapse: the row carries the stored value and opens in place.
+  assert.equal(source.includes('function SettingsFold'), true)
+  assert.equal(source.includes("className: 'dlc-foldList'"), true)
+  assert.equal(source.includes('open: open || undefined'), true, 'the first section opens by default')
+  assert.equal((source.match(/onSummary\?\.\(summaryText, summaryBadge\)/g) || []).length, 3, 'every section reports its stored value')
+
+  // The model pickers must not fall back to a native <select>: its popup is
+  // drawn by the OS, so it arrives as a system-blue list on a paper-white page.
+  assert.equal(source.includes('function Select('), true)
+  assert.equal(source.includes("'aria-haspopup': 'listbox'"), true)
+  const modelSettingsBlock = source.slice(
+    source.indexOf('function ModelSettings'),
+    source.indexOf('function DataDirSettings'),
+  )
+  assert.equal(modelSettingsBlock.includes("h('select'"), false, 'the settings forms draw their own select')
+  assert.equal((modelSettingsBlock.match(/h\(Select, \{/g) || []).length, 3)
   assert.equal(source.includes('showSettings'), false)
   assert.equal(source.includes('showModel'), false)
   assert.equal(source.includes('dlc-ttsBackdrop'), false)
