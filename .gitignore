@@ -7,3 +7,4 @@ probe.out
 .npmrc
 *.tgz
 .dsh-canvas/
+.dsh/

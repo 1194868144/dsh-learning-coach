@@ -625,7 +625,7 @@ test('learn_lecture_save stores a deck with a gradable practice page', async (t)
   })
   assert.match(result, /已保存讲义/)
   assert.match(result, /2 页/)
-  assert.match(result, /learn_enter_classroom/)
+  assert.match(result, /已请求进入课堂/)
 
   const deck = await readLecture(h.dataDir, 'vue', 'l1')
   assert.equal(deck.revision, 1)
@@ -753,4 +753,36 @@ test('learn_enter_classroom queues exactly one command for the lesson', async (t
   assert.equal(command.action, 'open-lecture')
   assert.equal(command.subject, 'vue')
   assert.equal(command.lessonId, 'l1')
+})
+test('saving a deck queues the classroom command in the same step', async (t) => {
+  const h = await harness(t)
+  await h.call('learn_plan_set', { subject: 'vue', plan: planInput() })
+  const text = await h.text('learn_lecture_save', {
+    subject: 'vue',
+    lessonId: 'l1',
+    title: 'One board',
+    slides: [{ title: 'A', body: '一句。', narration: '一句。' }],
+  })
+  // A deck that is saved but never opened is the failure this guards against.
+  assert.match(text, /已请求进入课堂/)
+  const command = JSON.parse(await fs.readFile(path.join(h.dataDir, '.panel-command.json'), 'utf8'))
+  assert.equal(command.action, 'open-lecture')
+  assert.equal(command.subject, 'vue')
+  assert.equal(command.lessonId, 'l1')
+})
+
+test('marking a point taught warns when the lesson still has no lecture', async (t) => {
+  const h = await harness(t)
+  await h.call('learn_plan_set', { subject: 'vue', plan: planInput() })
+  const withoutDeck = await h.text('learn_lesson_progress', { subject: 'vue', lessonId: 'l1', action: 'teach', points: [1] })
+  assert.match(withoutDeck, /这一节还没有讲义/, 'teaching without a deck must say so instead of passing silently')
+
+  await h.call('learn_lecture_save', {
+    subject: 'vue',
+    lessonId: 'l1',
+    title: 'One board',
+    slides: [{ title: 'A', body: '一句。', narration: '一句。' }],
+  })
+  const withDeck = await h.text('learn_lesson_progress', { subject: 'vue', lessonId: 'l1', action: 'teach', points: [2] })
+  assert.equal(withDeck.includes('这一节还没有讲义'), false, 'no warning once the classroom can be entered')
 })

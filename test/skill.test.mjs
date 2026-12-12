@@ -97,3 +97,11 @@ test('saying "start" opens the classroom instead of probing again', () => {
   assert.match(skill, /用户说“开始”不是探测信号/)
   assert.match(skill, /不要先出一张摸底题/)
 })
+test('the standard lesson loop enters the classroom before it teaches', () => {
+  assert.match(skill, /4\. \*\*进课堂\*\*/)
+  assert.match(skill, /5\. \*\*逐点教学\*\*（核心循环，每点一轮；讲解发生在课堂里）/)
+  assert.match(skill, /讲解发生在课堂里/)
+  assert.match(skill, /不要先在聊天里写练习脚手架/)
+  assert.match(skill, /就在聊天里讲 \/ 不要讲义/)
+  assert.match(skill, /生成了讲义却没进课堂/)
+})
