@@ -5,7 +5,7 @@ import test from 'node:test'
 import {
   PACKAGE_NAME, archiveContents, compareVersions, ensureGitHubRelease, helpText,
   matchesIntegrity, publicationPlan, publishToNpm, readPublishedArchive,
-  readRegistryVersion, validateManifest, validatePack, versionFromTag, waitForPublication,
+  readRegistryVersion, validateManifest, validatePack, validateReleaseState, versionFromTag, waitForPublication,
 } from '../.github/scripts/release.mjs'
 
 const integrity = (bytes) => `sha512-${createHash('sha512').update(bytes).digest('base64')}`
@@ -62,6 +62,13 @@ test('release accepts only stable version tags and checks the manifest', () => {
   assert.throws(() => validateManifest({ ...manifest, private: true }, state.tag), /private/)
   assert.throws(() => validateManifest({ ...manifest, os: ['darwin'] }, state.tag), /Windows.*Linux/)
   assert.throws(() => validateManifest({ ...manifest, os: ['win32'] }, state.tag), /Windows.*Linux/)
+})
+
+test('release state keeps the manifest platforms so Linux can publish', () => {
+  const releaseState = { ...state, os: ['win32', 'linux'] }
+  assert.equal(validateReleaseState(releaseState), state.version)
+  assert.throws(() => validateReleaseState({ ...releaseState, os: ['win32'] }), /Windows.*Linux/)
+  assert.throws(() => validateReleaseState({ ...releaseState, os: undefined }), /缺少 os 字段/)
 })
 
 test('release compares versions numerically without rolling latest back', () => {

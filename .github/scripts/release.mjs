@@ -38,6 +38,11 @@ export function validateManifest(manifest, tag) {
   return version
 }
 
+export function validateReleaseState(state) {
+  assert.ok(Array.isArray(state?.os), '发布状态缺少 os 字段')
+  return validateManifest({ name: state.name, version: state.version, os: state.os }, state.tag)
+}
+
 export function validatePack(pack) {
   const files = new Set(pack.files.map(({ path: file }) => file))
   for (const required of ['package.json', 'README.md', 'LICENSE', 'cordis.patch.yml', 'icon.svg',
@@ -319,7 +324,7 @@ async function main(command) {
     assert.equal(path.basename(pack.filename), pack.filename, '不接受越界包文件名')
     const commit = run('git', ['rev-parse', 'HEAD'], source)
     assert.match(commit, /^[a-f\d]{40}$/)
-    const state = { name: manifest.name, version, tag, commit, filename: pack.filename }
+    const state = { name: manifest.name, version, tag, commit, filename: pack.filename, os: manifest.os }
     await writeFile(path.join(artifacts, 'release-state.json'), `${JSON.stringify(state, null, 2)}\n`)
     await writeFile(path.join(artifacts, 'pack-list.json'), `${JSON.stringify(pack, null, 2)}\n`)
     await output('version', version)
@@ -327,7 +332,7 @@ async function main(command) {
     return
   }
   const state = await readState(artifacts)
-  validateManifest({ name: state.name, version: state.version, os: ['win32'] }, state.tag)
+  validateReleaseState(state)
   const bytes = await readFile(path.join(artifacts, state.filename))
   if (command === 'publish') {
     const result = await publishToNpm({ state: { ...state, tarball: path.join(artifacts, state.filename) },
