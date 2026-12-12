@@ -1,9 +1,10 @@
 {
   "name": "dsh-learning-coach",
   "version": "0.14.2",
-  "description": "Windows-only learning coach for DSH (Host must run on Windows): per-subject plans, starting-point probes, a knowledge map, runnable checks, oral evidence, and narrated slide lectures.",
+  "description": "Learning coach for DSH (Windows and Linux hosts): per-subject plans, starting-point probes, a knowledge map, runnable checks, oral evidence, and narrated slide lectures.",
   "os": [
-    "win32"
+    "win32",
+    "linux"
   ],
   "type": "module",
   "main": "./lib/index.js",

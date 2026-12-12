@@ -34,7 +34,7 @@ export function validateManifest(manifest, tag) {
   assert.equal(manifest.name, PACKAGE_NAME, '包名必须为 dsh-learning-coach')
   assert.equal(manifest.version, version, 'Git 标签与 package.json 的版本必须一致')
   assert.notEqual(manifest.private, true, 'private 包不能发布')
-  assert.deepEqual(manifest.os, ['win32'], '本插件必须保持 Windows-only 发布限制')
+  assert.deepEqual(manifest.os, ['win32', 'linux'], '本插件只支持 Windows（win32）和 Linux（linux）')
   return version
 }
 

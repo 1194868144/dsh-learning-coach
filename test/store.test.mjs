@@ -79,10 +79,12 @@ test('subject and path validation rejects traversal and odd slugs', () => {
     assert.throws(() => assertSubject(bad), /subject/)
   }
 
-  const base = path.resolve('D:/study/learning')
+  const base = path.join(os.tmpdir(), 'study', 'learning')
   assert.equal(subjectDir(base, 'vue'), path.join(base, 'vue'))
   assert.throws(() => resolveInsideSubject(base, 'vue', '../escape'), /越界/)
-  assert.throws(() => resolveInsideSubject(base, 'vue', 'D:/elsewhere'), /越界/)
+  for (const outside of ['D:/elsewhere', 'D:\\elsewhere', 'z:anything']) {
+    assert.throws(() => resolveInsideSubject(base, 'vue', outside), /越界/)
+  }
   assert.equal(resolveInsideSubject(base, 'vue', 'exercises/l1'), path.join(base, 'vue', 'exercises', 'l1'))
 })
 

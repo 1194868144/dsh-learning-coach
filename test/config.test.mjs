@@ -4,7 +4,7 @@ import path from 'node:path'
 import test from 'node:test'
 
 import { apply, settings } from '../lib/index.js'
-import { assertWindows } from '../lib/platform.js'
+import { assertSupportedPlatform, assertWindows } from '../lib/platform.js'
 import { runCommand } from '../lib/verify.js'
 
 test('dataDir defaults to the portable home directory', () => {
@@ -25,12 +25,15 @@ test('dataDir rejects empty values', () => {
   assert.throws(() => settings({ dataDir: '   ' }), /dataDir must be a non-empty path/)
 })
 
-test('platform guard accepts Windows and rejects unsupported hosts', () => {
-  assert.doesNotThrow(() => assertWindows('win32'))
-  for (const platform of ['linux', 'darwin', 'freebsd']) {
-    assert.throws(() => assertWindows(platform), (error) => {
+test('platform guard accepts Windows and Linux and rejects other hosts', () => {
+  assert.equal(assertWindows, assertSupportedPlatform)
+  for (const platform of ['win32', 'linux']) {
+    assert.doesNotThrow(() => assertSupportedPlatform(platform))
+  }
+  for (const platform of ['darwin', 'freebsd']) {
+    assert.throws(() => assertSupportedPlatform(platform), (error) => {
       assert.equal(error.code, 'ERR_UNSUPPORTED_PLATFORM')
-      assert.match(error.message, /仅支持 Windows/)
+      assert.match(error.message, /仅支持 Windows（win32）和 Linux（linux）/)
       assert.ok(error.message.includes(platform))
       return true
     })
@@ -39,7 +42,7 @@ test('platform guard accepts Windows and rejects unsupported hosts', () => {
 
 test('unsupported hosts fail before registration or command setup', () => {
   const descriptor = Object.getOwnPropertyDescriptor(process, 'platform')
-  Object.defineProperty(process, 'platform', { value: 'linux', configurable: true })
+  Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
   try {
     // Empty arguments would fail later for unrelated reasons if the guard moved.
     assert.throws(() => apply({}, {}), { code: 'ERR_UNSUPPORTED_PLATFORM' })

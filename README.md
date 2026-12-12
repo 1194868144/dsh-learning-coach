@@ -2,7 +2,7 @@
 
 > **给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 装一位不会忘事的私人教练。**
 
-**仅支持 Windows**：DSH Host 必须运行于 Windows；安装和启动均拒绝非 Windows 环境。
+**支持 Windows 和 Linux**：DSH Host 须运行于 Windows（win32）或 Linux；安装和启动会拒绝 macOS 等其他平台。
 
 你说「教我 Vue」，它会先问清你的基础和每周能投入多少时间，用几道题探出你的真实起点，然后给出一份带阶段、小节、学习点和验收方式的学习计划。之后每节课都从你上次停下的地方接着讲——讲义能听、板书能看、学没学会有据可查。
 
@@ -60,8 +60,8 @@
 
 ### 前置条件
 
-- Windows：DSH Host 必须运行于 Windows，不支持 macOS/Linux Host
-- DSH 0.2.x（Desktop 或 Web，Host 均须运行于 Windows）
+- Windows 或 Linux：DSH Host 必须运行于 Windows（win32）或 Linux；macOS 等其他平台会被拒绝
+- DSH 0.2.x（Desktop 或 Web，Host 运行于 Windows 或 Linux）
 - Node.js `>= 22.19.0`
 
 ### 方式一：npm（推荐）
@@ -214,7 +214,7 @@ plugin_manager install_bundle target="C:/Users/you/dsh-learning-coach"
 
 ## 数据放在哪里
 
-默认 `~/study/learning`（`~` 表示运行 DSH Host 的 Windows 用户主目录，例如 `C:/Users/<你>/study/learning`），每门科目一个子目录：
+默认 `~/study/learning`（`~` 表示运行 DSH Host 的用户主目录：Windows 例如 `C:/Users/<你>`，Linux 例如 `/home/<你>`），每门科目一个子目录：
 
 ```text
 ~/study/learning/vue/
@@ -259,7 +259,7 @@ plugin_manager install_bundle target="C:/Users/you/dsh-learning-coach"
 5. 新目录非空、但没有学习计划时，会拒绝切换，避免误覆盖别的文件
 6. 不能选磁盘根目录、用户主目录，也不能把新目录放在当前学习目录里面
 
-保存后插件会重启，面板会等待新位置生效。浏览器没有原生目录选择器，所以这里填路径；Windows 用正斜杠（`D:/study/learning`）或双反斜杠都可以。
+保存后插件会重启，面板会等待新位置生效。浏览器没有原生目录选择器，所以这里填路径；Windows 用正斜杠（`D:/study/learning`）或双反斜杠都可以，Linux 用正斜杠（例如 `/home/<你>/study/learning` 或 `~/study/learning`）。
 
 如果当前运行方式没有配置编辑能力，设置卡会禁用并提示手改 profile；正常桌面版可以直接在面板里切换。
 
@@ -267,10 +267,10 @@ plugin_manager install_bundle target="C:/Users/you/dsh-learning-coach"
 
 只有面板显示不可编辑、或需要批量部署时，才改**当前 profile 的 `cordis.patch.yml`**：
 
-| Windows 运行方式 | 文件 |
-| --- | --- |
-| 桌面版 | `C:\Users\<你>\.dsh\profiles\desktop\cordis.patch.yml` |
-| 其他 profile | `C:\Users\<你>\.dsh\profiles\<profile>\cordis.patch.yml` |
+| 运行方式 | Windows | Linux |
+| --- | --- | --- |
+| 桌面版 | `C:\Users\<你>\.dsh\profiles\desktop\cordis.patch.yml` | `~/.dsh/profiles/desktop/cordis.patch.yml` |
+| 其他 profile | `C:\Users\<你>\.dsh\profiles\<profile>\cordis.patch.yml` | `~/.dsh/profiles/<profile>/cordis.patch.yml` |
 
 在顶层数组加一项：
 
@@ -281,7 +281,7 @@ plugin_manager install_bundle target="C:/Users/you/dsh-learning-coach"
     dataDir: ~/study/learning
 ```
 
-- Windows 路径用正斜杠（`D:/study/learning`）或双反斜杠，不要用单反斜杠
+- Windows 路径用正斜杠（`D:/study/learning`）或双反斜杠，不要用单反斜杠；Linux 路径用正斜杠
 - `~` 会展开成当前用户主目录
 - 建议写绝对路径；相对路径相对 DSH 进程的工作目录，容易跑偏
 - 从 0.3 及更早版本升级、旧数据在 `D:/study/learning` 的，把 `dataDir` 指过去再重启；0.11 起也可以直接在面板里选择那个目录
@@ -389,7 +389,7 @@ locale/         # 中英文文案
 
 ## 发布到 GitHub 与 npm
 
-推送正式版本标签后，GitHub Actions 会自动执行 Windows 测试、打包检查、npm 发布与公开可用性确认，再创建 GitHub Release；也支持手动仅预检和失败后按原标签重跑。
+推送正式版本标签后，GitHub Actions 会执行发布前测试（Windows）、打包检查、npm 发布与公开可用性确认，再创建 GitHub Release；日常 CI 在 Windows 与 Linux 两个平台运行同一套测试。也支持手动仅预检和失败后按原标签重跑。
 
 - [完整发布步骤与失败重试](https://github.com/1194868144/dsh-learning-coach/blob/main/docs/RELEASING.md)
 - [运行联合发布 / 仅预检](https://github.com/1194868144/dsh-learning-coach/actions/workflows/release.yml)
@@ -401,6 +401,7 @@ locale/         # 中英文文案
 
 ## 更新记录
 
+- **0.15.0**：恢复 Linux Host 支持（[#2](https://github.com/1194868144/dsh-learning-coach/issues/2)）：`package.json` 的 `os` 放行 `linux`，安装、启动与平台校验改为 Windows + Linux；验收命令超时或中止时，POSIX 用独立进程组整组清理，Windows 继续用 `taskkill /T /F`；拒绝盘符路径，避免 Linux 上生成名为 `D:` 的科目目录；日常 CI 增加 Ubuntu 矩阵测试。macOS 仍不支持。
 - **0.14.1**：面板、讲义与设置卡的本机 HTTP 路由接入 DSH 访问检查（`connection.requestRejection`）：跨站页面或没有会话凭证的调用被 401/403 拒绝，宿主缺少该检查时不注册路由并回 503；插件市场条目里「HTTP 路由未做 DSH 权限校验」的提示可据此申请移除。同时带上讲义小节锁定（讲完一节不会被下一节顶掉，板书按黑板累积）与首页「今日复习」队列的修正。
 - **0.13.3**：明确仅支持运行于 Windows 的 DSH Host，安装、启动与验收入口拒绝非 Windows 环境；修复验收超时/中止时的进程树清理并移除 POSIX 清理分支；澄清学习记录本地保存及讲义生成、答疑、语音功能的联网行为，API Key 保存在本机。
 - **0.12.0**：讲义播放进度真正回写学习点；「继续学习」和知识地图直接进讲义，不再新开会话；板书累积不擦除；断点续播；完成页新增「导出 JPG」与「生成下一节」（按关联度带上上节衔接）；总进度改按学习点覆盖计算。
@@ -431,7 +432,7 @@ locale/         # 中英文文案
 - 规划与练习复用 DSH 的 `ask_user_question`；当前预设没有该工具时，退回文字选项
 - 学习过程不生成 DSH 任务清单；旧会话里的任务卡属于历史消息，不会自动消失
 - 白名单挡的是计划/prompt 注入带来的 shell 串联，**不是安全沙箱**；只运行你信得过的计划
-- **仅支持 Windows**：DSH Host 必须运行于 Windows；安装、启动及验收入口均拒绝非 Windows 环境，不支持 macOS/Linux Host
+- **支持 Windows 和 Linux**：DSH Host 须运行于 Windows（win32）或 Linux；安装、启动及验收入口会拒绝 macOS 等其他平台
 - `plan.md` 是生成物，不要手改
 - 浏览器端改动需要**重启 DSH** 才生效（模块在启动时加载）
 - 讲义生成依赖你配置的 LLM，一节约 1–2 分钟；TTS 没配也能看文字版

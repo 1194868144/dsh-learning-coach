@@ -56,11 +56,12 @@ test('release accepts only stable version tags and checks the manifest', () => {
   for (const tag of ['main', '0.13.4', 'v01.2.3', 'v1.2.3-beta.1', 'v1.2.3\n', 'v1.2.3;echo x', undefined]) {
     assert.throws(() => versionFromTag(tag))
   }
-  const manifest = { name: PACKAGE_NAME, version: state.version, os: ['win32'] }
+  const manifest = { name: PACKAGE_NAME, version: state.version, os: ['win32', 'linux'] }
   assert.equal(validateManifest(manifest, state.tag), state.version)
   assert.throws(() => validateManifest({ ...manifest, version: '0.13.3' }, state.tag), /版本必须一致/)
   assert.throws(() => validateManifest({ ...manifest, private: true }, state.tag), /private/)
-  assert.throws(() => validateManifest({ ...manifest, os: ['linux'] }, state.tag), /Windows-only/)
+  assert.throws(() => validateManifest({ ...manifest, os: ['darwin'] }, state.tag), /Windows.*Linux/)
+  assert.throws(() => validateManifest({ ...manifest, os: ['win32'] }, state.tag), /Windows.*Linux/)
 })
 
 test('release compares versions numerically without rolling latest back', () => {

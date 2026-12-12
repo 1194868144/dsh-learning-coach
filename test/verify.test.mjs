@@ -129,6 +129,14 @@ function isAlive(pid) {
 
 async function stopProcess(pid) {
   if (!isAlive(pid)) return
+  if (process.platform !== 'win32') {
+    try {
+      process.kill(pid, 'SIGKILL')
+    } catch (error) {
+      if (error.code !== 'ESRCH') throw error
+    }
+    return
+  }
   await new Promise((resolve, reject) => {
     const killer = spawn('taskkill', ['/pid', String(pid), '/T', '/F'], {
       stdio: 'ignore', windowsHide: true, timeout: 5000,
@@ -221,25 +229,39 @@ test('runCommand does not start an already-aborted command', async (t) => {
   await assert.rejects(fs.access(path.join(cwd, 'started')), { code: 'ENOENT' })
 })
 
-async function withFakeProcesses(check) {
+async function withFakeProcesses(check, { platform = 'win32', killImpl } = {}) {
+  const platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform')
+  Object.defineProperty(process, 'platform', { value: platform, configurable: true })
+  const originalKill = process.kill
+  const killCalls = []
+  process.kill = (pid, signal) => {
+    killCalls.push({ pid, signal })
+    if (killImpl) return killImpl(pid, signal)
+    return true
+  }
   const command = Object.assign(new EventEmitter(), {
     pid: 12345, exitCode: null, signalCode: null, kills: 0,
     kill() { this.kills += 1; return true },
   })
   const killer = new EventEmitter()
+  const spawnCalls = []
   let treeKills = 0
   const originalSpawn = childProcess.spawn
-  childProcess.spawn = (executable) => {
+  childProcess.spawn = (executable, args, options) => {
+    const spawnOptions = Array.isArray(args) ? options : args
+    spawnCalls.push({ executable, args: Array.isArray(args) ? args : [], options: spawnOptions })
     if (executable === 'taskkill') { treeKills += 1; return killer }
     return command
   }
   syncBuiltinESMExports()
   try {
-    await check({ command, killer, treeKills: () => treeKills })
+    await check({ command, killer, treeKills: () => treeKills, killCalls, spawnCalls })
   } finally {
     command.emit('close', 1, null)
     killer.emit('close', 0, null)
     childProcess.spawn = originalSpawn
+    process.kill = originalKill
+    Object.defineProperty(process, 'platform', platformDescriptor)
     syncBuiltinESMExports()
   }
 }
@@ -261,7 +283,7 @@ test('runCommand waits for taskkill when the command closes first', async (t) =>
     assert.equal(result.aborted, true)
     assert.equal(command.kills, 0)
     assert.equal(treeKills(), 1)
-  })
+  }, { platform: 'win32' })
 })
 
 for (const failure of ['error', 'nonzero']) {
@@ -285,7 +307,7 @@ for (const failure of ['error', 'nonzero']) {
       assert.equal(result.timedOut, false, 'the first termination reason must remain unchanged')
       assert.match(result.output, /无法清理验收进程树/)
       assert.equal(treeKills(), 1)
-    })
+    }, { platform: 'win32' })
   })
 }
 
@@ -301,7 +323,7 @@ test('runCommand reports an unconfirmed exit instead of hanging after cleanup fa
     assert.match(result.output, /无法清理验收进程树/)
     assert.match(result.output, /强制终止后仍未确认退出/)
     assert.ok(result.durationMs >= 1000 && result.durationMs < 3000)
-  })
+  }, { platform: 'win32' })
 })
 
 for (const closes of [true, false]) {
@@ -329,9 +351,80 @@ for (const closes of [true, false]) {
       assert.match(result.output, /无法终止验收进程.*mock kill EPERM/)
       assert.doesNotMatch(result.output, /无法启动验收命令/)
       if (!closes) assert.match(result.output, /强制终止后仍未确认退出/)
-    })
+    }, { platform: 'win32' })
   })
 }
+
+test('runCommand kills the whole POSIX process group on abort', async (t) => {
+  const cwd = await tempDir(t)
+  await withFakeProcesses(async ({ command, killCalls, spawnCalls, treeKills }) => {
+    const controller = new AbortController()
+    let resolved = false
+    const pending = runCommand('node fixture.mjs', { cwd, signal: controller.signal })
+      .then((result) => { resolved = true; return result })
+    controller.abort()
+    assert.deepEqual(killCalls, [{ pid: -12345, signal: 'SIGKILL' }])
+    assert.equal(treeKills(), 0, 'POSIX must not call taskkill')
+    const commandSpawn = spawnCalls.find((call) => call.executable === 'node fixture.mjs')
+    assert.equal(commandSpawn.options.shell, true)
+    assert.equal(commandSpawn.options.detached, true, 'the shell must lead its own process group')
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    assert.equal(resolved, false, 'a group signal is not an exit confirmation')
+    command.emit('close', null, 'SIGKILL')
+    const result = await pending
+    assert.equal(result.pass, false)
+    assert.equal(result.aborted, true)
+    assert.equal(result.signal, 'SIGKILL')
+    assert.doesNotMatch(result.output, /无法清理验收进程树/)
+  }, { platform: 'linux' })
+})
+
+test('runCommand treats an already-gone POSIX process group as cleaned up', async (t) => {
+  const cwd = await tempDir(t)
+  await withFakeProcesses(async ({ command, treeKills }) => {
+    const controller = new AbortController()
+    const pending = runCommand('node fixture.mjs', { cwd, signal: controller.signal })
+    controller.abort()
+    command.emit('close', null, 'SIGKILL')
+    const result = await pending
+    assert.equal(result.pass, false)
+    assert.equal(result.aborted, true)
+    assert.equal(command.kills, 0, 'ESRCH needs no fallback kill')
+    assert.doesNotMatch(result.output, /无法清理验收进程树/)
+    assert.equal(treeKills(), 0)
+  }, {
+    platform: 'linux',
+    killImpl() {
+      const error = new Error('kill ESRCH')
+      error.code = 'ESRCH'
+      throw error
+    },
+  })
+})
+
+test('runCommand reports a POSIX process-group kill failure', async (t) => {
+  const cwd = await tempDir(t)
+  await withFakeProcesses(async ({ command, treeKills }) => {
+    const controller = new AbortController()
+    const pending = runCommand('node fixture.mjs', { cwd, signal: controller.signal })
+    controller.abort()
+    command.emit('close', null, 'SIGKILL')
+    const result = await pending
+    assert.equal(result.pass, false)
+    assert.equal(result.aborted, true)
+    assert.equal(command.kills, 1, 'the main process is the last-resort fallback')
+    assert.match(result.output, /无法清理验收进程树/)
+    assert.match(result.output, /mock group EPERM/)
+    assert.equal(treeKills(), 0)
+  }, {
+    platform: 'linux',
+    killImpl() {
+      const error = new Error('mock group EPERM')
+      error.code = 'EPERM'
+      throw error
+    },
+  })
+})
 
 test('runCommand still settles spawn failure after abort before a PID exists', async (t) => {
   const cwd = await tempDir(t)
@@ -346,5 +439,5 @@ test('runCommand still settles spawn failure after abort before a PID exists', a
     assert.equal(result.aborted, true)
     assert.match(result.output, /无法启动验收命令.*mock spawn ENOENT/)
     assert.equal(treeKills(), 0)
-  })
+  }, { platform: 'win32' })
 })

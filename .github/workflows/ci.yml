@@ -1,4 +1,4 @@
-name: Windows tests
+name: Tests
 
 on:
   push:
@@ -10,11 +10,21 @@ permissions:
 
 jobs:
   test:
-    runs-on: windows-latest
+    name: Test on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            npm: npm.cmd
+          - os: ubuntu-latest
+            npm: npm
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
       TEMP: ${{ github.workspace }}/.task-artifacts/ci-${{ github.run_id }}-${{ github.run_attempt }}/tmp
       TMP: ${{ github.workspace }}/.task-artifacts/ci-${{ github.run_id }}-${{ github.run_attempt }}/tmp
+      TMPDIR: ${{ github.workspace }}/.task-artifacts/ci-${{ github.run_id }}-${{ github.run_attempt }}/tmp
       NPM_CONFIG_CACHE: ${{ github.workspace }}/.task-artifacts/ci-${{ github.run_id }}-${{ github.run_attempt }}/npm-cache
       NPM_CONFIG_LOGS_MAX: '0'
     steps:
@@ -22,11 +32,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Prepare test directory
-        shell: pwsh
-        run: New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
+        run: node -e "require('node:fs').mkdirSync(process.env.TEMP, { recursive: true })"
       - uses: actions/setup-node@v4
         with:
           node-version: '24.x'
       - name: Test plugin and release safeguards
-        shell: pwsh
-        run: npm.cmd test
+        run: ${{ matrix.npm }} test
