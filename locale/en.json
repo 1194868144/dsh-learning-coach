@@ -353,7 +353,7 @@
     "menu": "Menu",
     "learningDesk": "LEARNING DESK",
     "subjectCount": "{count} subjects",
-    "continueSimple": "Continue in chat",
+    "continueSimple": "Continue lesson",
     "listenLecture": "Listen to lecture",
     "courseProgress": "Course progress",
     "heroNextHint": "Next: {point}.",

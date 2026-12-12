@@ -353,7 +353,7 @@
     "menu": "目录",
     "learningDesk": "LEARNING DESK",
     "subjectCount": "{count} 门科目",
-    "continueSimple": "继续课堂（对话）",
+    "continueSimple": "继续课堂",
     "listenLecture": "听讲义",
     "courseProgress": "课程总进度",
     "heroNextHint": "下一步：{point}。",

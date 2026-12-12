@@ -501,11 +501,11 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(exported.__board.stepWindows(stepDeck.slides[0].steps).at(-1).end, 1)
 })
 
-test('home keeps dual chat/lecture entries and board voice cache clears on switch/unmount', async () => {
+test('home resumes the lecture from both entries and board voice cache clears on switch/unmount', async () => {
   const source = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
 
-  // Knowledge map "去这一节" opens the lecture player; home keeps both
-  // "继续课堂（对话）" (openSession -> openChat) and "听讲义" (openLecture).
+  // Knowledge map "去这一节", home "继续课堂" and "听讲义" all open the
+  // lecture player. Chat is only the fallback when the plan has no lesson.
   const openLessonBody = source.slice(
     source.indexOf('const openLesson = React.useCallback'),
     source.indexOf('const startProbe = React.useCallback'),
@@ -518,13 +518,17 @@ test('home keeps dual chat/lecture entries and board voice cache clears on switc
     source.indexOf('const openSession = React.useCallback'),
     source.indexOf('const createPlan = React.useCallback'),
   )
-  assert.ok(openSessionBody.includes('openChat(continuePrompt)'), 'continue-in-chat must open chat with continuePrompt')
+  assert.ok(openSessionBody.includes('openLessonLecture(current.id)'), 'continue must resume the lecture for the current lesson')
+  assert.ok(openSessionBody.includes('openChat(continuePrompt)'), 'continue may fall back to chat only without a lesson')
+
+  const zh = JSON.parse(await fs.readFile(new URL('../locale/zh.json', import.meta.url), 'utf8'))
+  assert.equal(zh.panel.continueSimple, '继续课堂', 'continue button must promise a classroom, not a chat')
 
   const homeActions = source.slice(
     source.indexOf("className: 'dlc-homeActions'"),
     source.indexOf("className: 'dlc-homeProgress'"),
   )
-  assert.ok(homeActions.includes("t('continueSimple')"), 'home must render continue-in-chat button')
+  assert.ok(homeActions.includes("t('continueSimple')"), 'home must render the continue button')
   assert.ok(homeActions.includes("t('listenLecture')"), 'home must render listen-lecture button')
 
   // Board voice cache must isolate keys by lesson and revoke Object URLs on
