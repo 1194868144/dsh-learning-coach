@@ -745,3 +745,49 @@ test('a wide page fits the screen instead of being scaled down to fit', async ()
   assert.ok(tallWorst < wideWorst, `the strip layout must be the one that shrinks (tall ${tallWorst.toFixed(2)} vs wide ${wideWorst.toFixed(2)})`)
   assert.ok(fitPageCamera({ x: 0, y: 0, w: 948, h: 578 }, viewport, { wide: false }).z <= 1.08, 'strip zoom stays capped')
 })
+
+test('the practice card reserves the room its reply needs', async () => {
+  const client = await loadClient()
+  const { practiceNodeHeight } = client.__board
+  const practice = {
+    question: 'const age: number = "18"; 运行 node check.mjs 会怎样?',
+    options: ['正常通过，输出 18', '类型检查报错', '自动把字符串转成数字'],
+    answer: '类型检查报错',
+    explanation: '类型标注是 number，实际给的是字符串 "18"，tsc 会报 string 不能赋给 number。',
+  }
+  // The card is a fixed box on an absolutely laid out board, so the space for
+  // the reply has to exist before the answer lands. 300-304 used to be reserved
+  // for the unanswered state and the reply painted over the voice strip below.
+  assert.ok(practiceNodeHeight(practice, 380) >= 380, `narrow card too short: ${practiceNodeHeight(practice, 380)}`)
+  assert.ok(practiceNodeHeight(practice, 1228) >= 340, 'the full-width card fits its reply too')
+
+  const longer = { ...practice, explanation: `${practice.explanation}${practice.explanation}${practice.explanation}` }
+  assert.ok(practiceNodeHeight(longer, 380) > practiceNodeHeight(practice, 380), 'a longer explanation reserves more room')
+
+  const small = { question: '哪个是常量？', options: ['let a', 'const a'], answer: 'const a', explanation: 'const 不能重新赋值。' }
+  assert.equal(practiceNodeHeight(small, 380), 304, 'a short card keeps the 304 floor')
+})
+
+test('a tall code-and-prompt page keeps the prompt clear of the voice strip', async () => {
+  const client = await loadClient()
+  const slide = boardSlide({
+    code: { lang: 'ts', code: 'const age: number = "18";\nconsole.log(age);' },
+    practice: {
+      question: 'const age: number = "18"; 运行 node check.mjs 会怎样?',
+      options: ['正常通过，输出 18', '类型检查报错', '自动把字符串转成数字'],
+      answer: '类型检查报错',
+      explanation: '类型标注是 number，实际给的是字符串 "18"，tsc 会报 string 不能赋给 number。',
+    },
+  })
+  const board = client.__board.buildBoard(normalizeLecture(boardDeck(slide)))
+  const sheet = board.sheets[0]
+  const code = board.nodes.find((node) => node.id === 's1:code')
+  const practice = board.nodes.find((node) => node.id === 's1:practice')
+
+  assert.ok(practice, 'the prompt is on the page')
+  assert.equal(code.w, 500, 'code and prompt sit side by side')
+  assert.equal(practice.w, 380)
+  // The reply lives inside this box: it must not be a 300px strip.
+  assert.ok(practice.h >= 380, `the prompt box must fit its reply, got ${practice.h}`)
+  assert.ok(sheet.speech.y >= practice.y + practice.h, 'the voice strip starts below the prompt')
+})
