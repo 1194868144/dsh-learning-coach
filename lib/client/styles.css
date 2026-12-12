@@ -1056,7 +1056,11 @@ a.dlc-sourceChip:hover{border-color:var(--dlc-green);color:var(--dlc-green)}
    Soft Minimalist Design Spec v1.0 (Warm Paper & Pine-Smoke Sage)
    Unifies typography (>=11px), 4-tier buttons, calm whiteboard, and overlays.
    ========================================================================== */
-.dlc-panel{
+/* The tokens also have to reach the settings section, which renders inside the
+   DSH settings dialog rather than inside .dlc-panel. Without this every
+   var(--dlc-*) there is undefined: the select menu loses its background, and a
+   primary button keeps its white label on a transparent fill. */
+.dlc-panel,.dlc-settingsPage{
   --dlc-bg-page:#f5f2eb;
   --dlc-bg-surface:#fcfbf7;
   --dlc-bg-subtle:#efece3;
@@ -1085,12 +1089,14 @@ a.dlc-sourceChip:hover{border-color:var(--dlc-green);color:var(--dlc-green)}
   font-family:'PingFang SC','Microsoft YaHei UI','Microsoft YaHei',system-ui,-apple-system,sans-serif;
   -webkit-font-smoothing:antialiased;
 }
-.dlc-panel button,.dlc-panel select,.dlc-panel input,.dlc-panel textarea{
+.dlc-panel button,.dlc-panel select,.dlc-panel input,.dlc-panel textarea,
+.dlc-settingsPage button,.dlc-settingsPage select,.dlc-settingsPage input,.dlc-settingsPage textarea{
   font-family:inherit;
   transition:background-color .18s ease,border-color .18s ease,color .18s ease,box-shadow .18s ease,transform .14s ease,opacity .18s ease;
 }
-.dlc-panel button:active:not(:disabled){transform:scale(.985)}
-.dlc-panel button:focus-visible,.dlc-panel select:focus-visible,.dlc-panel input:focus-visible,.dlc-panel textarea:focus-visible,.dlc-panel a:focus-visible{
+.dlc-panel button:active:not(:disabled),.dlc-settingsPage button:active:not(:disabled){transform:scale(.985)}
+.dlc-panel button:focus-visible,.dlc-panel select:focus-visible,.dlc-panel input:focus-visible,.dlc-panel textarea:focus-visible,.dlc-panel a:focus-visible,
+.dlc-settingsPage button:focus-visible,.dlc-settingsPage select:focus-visible,.dlc-settingsPage input:focus-visible,.dlc-settingsPage textarea:focus-visible,.dlc-settingsPage a:focus-visible,.dlc-settingsPage summary:focus-visible{
   outline:2px solid rgba(53,92,90,.45);
   outline-offset:2px;
 }
@@ -1290,9 +1296,27 @@ a.dlc-sourceChip:hover{border-color:var(--dlc-green);color:var(--dlc-green)}
 .dlc-emptyCopy{font-size:13px;line-height:20px;border-radius:14px}
 
 /* Settings Page (Unified into Warm Paper & Pine-Smoke System) */
-.dlc-settingsPage{max-width:1200px;width:100%;margin:0 auto;padding:28px 36px 32px;gap:20px}
+/* The settings section renders inside the DSH settings dialog, not inside
+   .dlc-panel, so it cannot inherit that subtree's border-box. Without it,
+   width:100% plus this padding overflowed the dialog and the right gutter was
+   clipped. The container query adapts to the dialog's width — a viewport media
+   query would not, because the dialog is ~560px wide on a 1366px screen. */
+.dlc-settingsPage{
+  box-sizing:border-box;width:100%;max-width:860px;margin:0 auto;padding:0;
+  /* The token block above paints the panel's warm paper; inside the host's
+     settings dialog that slab would fight the dialog surface, so it stays out. */
+  background:transparent;
+  container-type:inline-size;
+}
+.dlc-settingsPage *,.dlc-settingsPage *::before,.dlc-settingsPage *::after{box-sizing:border-box}
+.dlc-settingsPage button{cursor:pointer}
+.dlc-settingsPage button:disabled{cursor:not-allowed}
+/* The gutter belongs to the dialog, so it is sized by the container query below
+   rather than by 3.4vw: a 560px dialog on a 1366px screen kept the wide-screen
+   padding and lost 40px of reading width. */
+.dlc-settingsInner{display:flex;flex-direction:column;gap:20px;padding:28px 36px 32px}
 .dlc-settingsHead h2{font-size:28px;line-height:1.22;font-weight:650;letter-spacing:-.025em;color:var(--dlc-ink)}
-.dlc-settingsHead p{font-size:13.5px;line-height:21px;color:var(--dlc-muted);max-width:700px}
+.dlc-settingsHead p{font-size:13.5px;line-height:21px;color:var(--dlc-muted);max-width:min(700px,100%)}
 .dlc-settingsGrid{grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px}
 .dlc-settingsCard{padding:24px;border:1px solid var(--dlc-border);border-radius:18px;background:var(--dlc-bg-surface);box-shadow:var(--dlc-shadow-card)}
 .dlc-settingsIcon{width:38px;height:38px;border-radius:11px;background:var(--dlc-accent-soft);color:var(--dlc-accent)}
@@ -1314,6 +1338,72 @@ a.dlc-sourceChip:hover{border-color:var(--dlc-green);color:var(--dlc-green)}
 .dlc-dataDirTag{font-size:11px;line-height:18px;padding:2px 9px;background:var(--dlc-accent-soft);color:var(--dlc-accent)}
 .dlc-dataDirConfirm{border-radius:12px;border-color:#e5d2af;background:var(--dlc-amber-bg)}
 .dlc-dataDirConfirm p{font-size:12.5px;line-height:19px;color:var(--dlc-ink)}
+
+/* Settings: every section is a row that opens in place. The row carries the
+   current value, since "is this configured?" is the question the page answers. */
+.dlc-foldList{display:flex;flex-direction:column;border-top:1px solid var(--dlc-border)}
+.dlc-fold{border-bottom:1px solid var(--dlc-border)}
+.dlc-foldHead{display:flex;align-items:center;gap:12px;padding:16px 2px;list-style:none;cursor:pointer}
+.dlc-foldHead::-webkit-details-marker{display:none}
+.dlc-foldIcon{flex:none;width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:var(--dlc-accent-soft);color:var(--dlc-accent)}
+.dlc-foldText{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.dlc-foldText strong{font-size:13.5px;line-height:20px;font-weight:600;color:var(--dlc-ink)}
+.dlc-foldText small{font:11px/16px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dlc-subtle-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dlc-foldTag{flex:none;padding:2px 9px;border-radius:999px;background:var(--dlc-accent-soft);color:var(--dlc-accent);font-size:11px;line-height:18px}
+.dlc-foldMark{flex:none;display:inline-flex;align-items:center;color:var(--dlc-subtle-ink)}
+.dlc-foldMark .dlc-icon{display:none}
+.dlc-foldMark .dlc-icon:first-child{display:block}
+.dlc-fold[open] .dlc-foldMark .dlc-icon:first-child{display:none}
+.dlc-fold[open] .dlc-foldMark .dlc-icon:last-child{display:block}
+.dlc-foldBody{padding:0 2px 22px 46px}
+.dlc-foldDesc{margin:0 0 14px;max-width:min(62ch,100%);font-size:12px;line-height:18px;color:var(--dlc-muted)}
+.dlc-dataDirCurrentText{min-width:0}
+
+/* Settings: a select whose popup belongs to this panel. The native popup is
+   drawn by the operating system and lands as a system-blue list, so the trigger
+   and the menu are both drawn here instead. */
+.dlc-select{position:relative;width:100%}
+.dlc-selectTrigger{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;height:40px;
+  padding:0 11px;border:1px solid var(--dlc-border);border-radius:10px;
+  background:var(--dlc-bg-subtle);color:var(--dlc-ink);font-size:13px;text-align:left;cursor:pointer;
+  transition:border-color .16s ease,box-shadow .16s ease,background .16s ease;
+}
+.dlc-selectTrigger:hover{border-color:var(--dlc-border-strong)}
+.dlc-selectTrigger[aria-expanded="true"]{background:var(--dlc-bg-surface);border-color:var(--dlc-accent);box-shadow:0 0 0 3px rgba(53,92,90,.12)}
+.dlc-selectTrigger:disabled{opacity:.55;cursor:not-allowed}
+.dlc-selectValue{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dlc-selectChev{flex:none;color:var(--dlc-subtle-ink)}
+.dlc-selectMenu{
+  position:absolute;z-index:40;top:calc(100% + 4px);left:0;right:0;
+  display:flex;flex-direction:column;padding:4px;
+  background:var(--dlc-bg-surface);border:1px solid var(--dlc-border-strong);
+  border-radius:10px;box-shadow:var(--dlc-shadow-soft);
+}
+.dlc-selectMenu[hidden]{display:none}
+.dlc-selectOption{display:flex;align-items:center;gap:8px;width:100%;min-height:34px;padding:7px 10px;border:0;border-radius:7px;background:transparent;color:var(--dlc-ink);font-size:13px;text-align:left;cursor:pointer}
+.dlc-selectOption:hover,.dlc-selectOption:focus-visible{background:var(--dlc-bg-subtle);outline:none}
+.dlc-selectOption.is-selected{font-weight:600}
+.dlc-selectOptionText{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dlc-selectCheck{flex:none;visibility:hidden;color:var(--dlc-accent)}
+.dlc-selectOption.is-selected .dlc-selectCheck{visibility:visible}
+
+/* Narrow dialog: drop the indent the fold body reserves for its icon, and let
+   the row keep the title instead of the stored-value line. */
+@container (max-width:680px){
+  .dlc-settingsInner{padding:22px 18px 26px;gap:16px}
+  .dlc-foldBody{padding:0 2px 20px}
+  .dlc-foldHead{gap:10px;padding:14px 2px}
+  .dlc-foldIcon{width:30px;height:30px;border-radius:9px}
+}
+@container (max-width:540px){
+  .dlc-foldText small{display:none}
+  .dlc-foldTag{display:none}
+  .dlc-settingsHead h2{font-size:22px}
+  .dlc-settingsHead p{font-size:12.5px;line-height:19px}
+  .dlc-dataDirCurrent{flex-direction:column;gap:8px}
+  .dlc-dataDirTags{justify-content:flex-start;max-width:none}
+}
 
 /* Classroom / Whiteboard (Seamless Cardless Canvas, Crisp Legibility) */
 .dlc-lecture{background:#faf8f3}
@@ -1492,7 +1582,7 @@ a.dlc-sourceChip:hover{border-color:var(--dlc-green);color:var(--dlc-green)}
 .dlc-ttsAlertButton{padding:6px 12px;border-radius:8px;font-size:12px}
 
 @media(max-width:640px){
-  .dlc-page,.dlc-mapPage,.dlc-settingsPage{padding:20px 16px 20px}
+  .dlc-page,.dlc-mapPage{padding:20px 16px 20px}
   .dlc-topbar{padding:0 16px}
   .dlc-homeHero{padding:26px 20px}
   .dlc-homeHero h1{font-size:30px}

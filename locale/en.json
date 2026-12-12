@@ -167,6 +167,8 @@
     "settingsVoiceTitle": "Xiaomi MiMo voice",
     "settingsVoiceDesc": "Used to narrate lectures. Without a key, lectures stay in text mode.",
     "settingsVoiceCurrent": "Current voice: {voice}",
+    "settingsVoiceReady": "Ready",
+    "settingsVoicePending": "Key needed",
     "settingsDataTitle": "Learning data location",
     "settingsDataDesc": "Plans, progress, mistakes and lectures are stored in this folder.",
     "settingsDataCurrent": "Current folder",

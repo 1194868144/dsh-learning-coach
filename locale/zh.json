@@ -167,6 +167,8 @@
     "settingsVoiceTitle": "小米 MiMo 语音",
     "settingsVoiceDesc": "播放讲义时使用；没有配置 Key 时先以文字模式阅读。",
     "settingsVoiceCurrent": "当前音色：{voice}",
+    "settingsVoiceReady": "已就绪",
+    "settingsVoicePending": "待配置 Key",
     "settingsDataTitle": "学习数据位置",
     "settingsDataDesc": "计划、进度、错题和讲义都保存在这个目录。",
     "settingsDataCurrent": "当前目录",

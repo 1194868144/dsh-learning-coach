@@ -6,3 +6,4 @@ probe.out
 .task-artifacts/
 .npmrc
 *.tgz
+.dsh-canvas/
