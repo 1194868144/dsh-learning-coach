@@ -76,6 +76,7 @@ learn_probe(subject:"vue", summary:"会一点 ref，但说不清 computed 的缓
 - 还没有计划时，`learn_probe` 会把结果暂存成 `probe.json`；紧接着 `learn_plan_set` 会自动并入 `goal.baseline`，不需要再传一次。
 - 已有计划时，`learn_probe` 直接更新 `goal.baseline` 并把 revision 加一。
 - 用户明确跳过时传 `skipped:true`；不要编造探测结果。
+- **已经记录过 `goal.baseline` 的科目不要再探测。** 探测是建计划前的一次性动作；用户说“开始”不是探测信号。重复探测只会把用户挡在正课外面。
 - 探测结果要真的影响计划：`held` 里的内容合并或加速，`gaps` 里的内容排前面、加练习或换讲法；不要只在计划里留一段话。
 
 ### 先做功课，再写计划
@@ -196,7 +197,7 @@ learn_plan_set(subject:"vue", expectedRevision:7, plan:{...})
 
 1. **报到**：`learn_status(subject)`，报进度、当前小节、学习点清单。
 2. **回顾**（不是第一节时）：1-2 个问题检查上节；答不上来就先补，不硬推。
-3. **开场卡**：讲本节要解决的 3 个问题 + 学习点清单（带编号），并说明最后会做什么练习；同时说明节奏“每个点后都会停，你可以随时点暂停”。这属于课程介绍，不超过 10 行。**开场卡发完停下，等用户说开始第一个点，不自动接讲解。**
+3. **开场卡**：讲本节要解决的 3 个问题 + 学习点清单（带编号），并说明最后会做什么练习；同时说明节奏“每个点后都会停，你可以随时点暂停”。这属于课程介绍，不超过 10 行。**开场卡发完停下，等用户说开始第一个点，不自动接讲解。** 用户说“开始”后走下面的「进课堂」，不要先出一张摸底题。
 4. **逐点教学**（核心循环，每点一轮）：
    - **A 目标**：一句话说这个点解决什么问题。
    - **B 讲解**：3-6 分钟阅读量（正文通常 400-700 字），先“为什么”再“怎么写”，配一个最小可运行例子（不超过 20 行）；能引资料就引一条，但不要贴大段文档。
@@ -288,7 +289,8 @@ learn_plan_set(subject:"vue", expectedRevision:7, plan:{...})
   learn_lecture_save(subject:"vue", lessonId:"l07", title:"computed 与 watch", slides:[...])
   ```
 
-  保存后只回一句“讲义已生成，去学习面板点‘讲义’播放”，不要把整份讲义复制回聊天。
+  保存后调 `learn_enter_classroom` 把用户带进课堂，不要在聊天里复述讲义。
+- **进课堂**：用户说“开始 / 开始第一个点 / 讲吧 / 继续 / 做成讲义 / 听你讲”时，先确认这一节有讲义（没有就先生成并 `learn_lecture_save`），再调 `learn_enter_classroom(subject, lessonId)`。浏览器会自动切到学习面板并打开这一节的播放器：配了语音就自动开课，没配就停在开始卡（文字模式）——要提醒用户去设置里配 Key。调用后**只回一句“课堂已打开，按开始上课”，本条消息到此结束**：不要让用户自己去找入口，也不要在聊天里把讲义再讲一遍。工具报“还没有讲义”就先补讲义再调，不要跳过。
 - 生成过程要报进度：开始拆点前调用 `learn_lecture_progress(subject, lessonId, phase:"planning", message:"正在拆解学习点")`；每写完一页调用 `phase:"writing", done:已写页数, total:计划页数`；保存前调用 `phase:"saving"`。面板会按这些值推进进度条。
 - 任何一步失败（计划里没有小节、讲义校验失败、接口错误）先调用 `phase:"error"` 并写清楚 `error`，再用一句话告诉用户具体原因；不要只发一个“失败了”。
 - 播放规则：板书模式是**配音驱动**的——点“开始上课”即自动配音，每步 `say` 用 MiMo 合成语音，声音讲到哪里板子写到哪里，一句讲完自动写下一笔；有“播放/暂停/继续”，点“下一步”可手动跳；练习页答完或跳过才能继续，最后一板讲完停住。没有配置 MiMo Key 时自动退为文字模式（只能点“下一步”），要提示用户去设置里配 Key。旧版发声讲义（`presentation:"slides"`，整页旁白连续配音、自动翻页）仍然兼容。播放器打开后就锁定这一节：你把这节标完成、计划推进到下一节，正在看的板书不会被换掉；用户要回看前面某节，点讲义顶部的小节切换即可。不要催用户“继续”，也不要在聊天里替播放器翻笔。
@@ -481,6 +483,7 @@ learn_self_test(subject:"vue", lessonId:"s1-l1")
 - `learn_review(subject, action, limit?, lessonId?, point?, mastery?, note?, includeFuture?)`：查看或回写间隔重复复习。`action:"queue"` 生成到期复习队列（`mastery < 1` 且已到期的学习点）；`action:"record"` 回写掌握度（`0..1`）与复习注记。
 - `learn_research(subject, {findings:[{title, url?, question?, note?}], queries?, action?})`：把调研资料落盘到 `research.json`，写计划/讲义前先查；同链接再记会合并，`action:"read"` 只读。
 - `learn_lecture_save(subject, lessonId, title, slides)`：把一节课保存成可播放的讲义。默认板书课堂（页面或 deck 写 `presentation:"board"`）：每板一个学习点，`steps` 3-6 步按“说一步、写一步”组织（`say` 30-400 字 + `write` ≤120 字，`narration`/`body` 自动拼接），每板必须有 `covers`；有 `code` 时用 `codeLines` 按行号追加展示，强调用 `emphasis`（逐字出现在本步 write，style 为 underline/circle/box），有 `figure` 时用 `figureFrame` 指定从哪一帧画起（第一帧必须是空板）。`narration` 是口播稿兼画布主文本，`body` 只作导出摘要；可选 `highlight` 标一页唯一重点（逐字出现在 narration/code/steps.write，最多 40 字），可选 `practice`（单选：question、2-4 个 options、answer 与正确选项文字完全一致、explanation），可选 `figure`（画布 600×520、原点左上，region/box/node/link 加自由 `shapes`：line/arrow/rect/text/brace/polyline），可选 `source`（指到 `learn_research` 记过的一条资料）。旧版发声讲义（`presentation:"slides"`）仍然兼容：`write` 必填、没有 codeLines/figureFrame。
+- `learn_enter_classroom(subject, lessonId?)`：把用户带进课堂——浏览器自动切到学习面板并打开这一节的讲义播放器（配了语音就自动开课）。要求该节已有讲义，没有先 `learn_lecture_save`。用户说“开始 / 讲吧 / 继续 / 做成讲义 / 听你讲”时用它。
 - `ask_user_question(questions:[...])`：规划四问、计划确认、随堂练习、口头验收、每个点后的节奏卡、课后下一步都用它；每题带唯一的 `id`、`question`，`options` 放 2-4 个单选题选项，多选加 `multi_select:true`，开放题省略 `options` 让用户自定义回答。
 - `todo_write`：不要用。学习进度不是 DSH 任务清单，理由见核心原则 9。
 

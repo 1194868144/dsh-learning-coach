@@ -19,6 +19,7 @@ import {
   ASK_ROUTE, TTS_CONFIG_ROUTE, TTS_ROUTE, TTS_STREAM_ROUTE, registerLectureRoutes,
 } from '../lib/lecture.js'
 import { ROUTES_UNAVAILABLE, guardRoute, routeRejection } from '../lib/route-access.js'
+import { PANEL_COMMAND_ROUTE, registerPanelCommandRoute } from '../lib/panel-command.js'
 
 /** Minimal ServerResponse recorder: status, headers and body. */
 function response() {
@@ -95,11 +96,12 @@ test('every route this plugin registers is guarded', async () => {
   registerKnowledgeRoutes(ctx, config)
   registerOverviewRoute(ctx, config)
   registerDataDirRoute(ctx, config)
+  registerPanelCommandRoute(ctx, config)
 
   const expected = [
     LECTURE_ROUTE, PROGRESS_ROUTE, GENERATE_ROUTE, PLAY_ROUTE, MODEL_ROUTE,
     ASK_ROUTE, TTS_CONFIG_ROUTE, TTS_ROUTE, TTS_STREAM_ROUTE,
-    KNOWLEDGE_ROUTE, OVERVIEW_ROUTE, DATA_DIR_ROUTE,
+    KNOWLEDGE_ROUTE, OVERVIEW_ROUTE, DATA_DIR_ROUTE, PANEL_COMMAND_ROUTE,
   ]
   assert.deepEqual([...routes.keys()].sort(), [...expected].sort())
 
@@ -127,5 +129,6 @@ test('routes stay unregistered when the host has a web server but no admission c
   registerKnowledgeRoutes(ctx, config)
   registerOverviewRoute(ctx, config)
   registerDataDirRoute(ctx, config)
+  registerPanelCommandRoute(ctx, config)
   assert.deepEqual(routes, [])
 })

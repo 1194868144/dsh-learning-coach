@@ -21,6 +21,7 @@ export const CLIENT_MODULES = [
   'lib/client/api.js',
   'lib/client/syntax.js',
   'lib/client/tts.js',
+  'lib/client/classroom.js',
   'lib/client/components.js',
   'lib/client/board.js',
   'lib/client/pages/home.js',

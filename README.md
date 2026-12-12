@@ -194,6 +194,8 @@ plugin_manager install_bundle target="C:/Users/you/dsh-learning-coach"
 
 生成会调用你选择的讲义模型，按学习点拆分页面；播放时逐页调用小米 MiMo TTS。生成或语音出错会显示原因和重试入口，不会只闪一下。
 
+生成完会**自动进入课堂**：浏览器切到学习面板并打开这一节的播放器。没配上语音时停在开始卡，按「下一步」自己翻。
+
 > 讲义是教学材料，**不等于完成小节**。完成仍然要走验收或 `learn_complete_lesson`。
 
 ---
@@ -354,8 +356,11 @@ API Key 只写入 `.tts-config.json`（权限 0600），浏览器只能读到「
 | `learn_verify` | 先确认自测有效，再运行验收命令 |
 | `learn_complete_lesson` | 完成或跳过；有自动验收时必须先通过，无自动验收时必须给 `evidence` |
 | `learn_note` | 记录笔记、错题、卡点或想法 |
+| `learn_review` | 查看到期复习队列，或回写某个学习点的掌握度（间隔重复） |
+| `learn_research` | 把调研资料落盘到 `research.json`，写计划和讲义前先查 |
 | `learn_lecture_progress` | 更新讲义生成进度 |
 | `learn_lecture_save` | 保存结构化讲义分镜 |
+| `learn_enter_classroom` | 把用户带进课堂：浏览器自动切到学习面板并打开这一节的播放器（配了语音自动开课）；要求该节已有讲义 |
 
 `learn_self_test` / `learn_verify` 失败时，先分清是**验收脚本**的问题还是你代码的问题：自测没过就修脚本，不要拿你当小白鼠。
 

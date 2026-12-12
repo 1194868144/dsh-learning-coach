@@ -89,6 +89,7 @@ test('apply registers all tools and the coach skill', async (t) => {
   const h = await harness(t)
   assert.deepEqual([...h.tools.keys()].sort(), [
     'learn_complete_lesson',
+    'learn_enter_classroom',
     'learn_lecture_progress',
     'learn_lecture_save',
     'learn_lesson_progress',
@@ -624,7 +625,7 @@ test('learn_lecture_save stores a deck with a gradable practice page', async (t)
   })
   assert.match(result, /已保存讲义/)
   assert.match(result, /2 页/)
-  assert.match(result, /点“讲义”/)
+  assert.match(result, /learn_enter_classroom/)
 
   const deck = await readLecture(h.dataDir, 'vue', 'l1')
   assert.equal(deck.revision, 1)
@@ -721,4 +722,35 @@ test('learn_lecture_progress records page progress for the panel', async (t) => 
     () => h.call('learn_lecture_progress', { subject: 'vue', lessonId: 'l1', phase: 'bogus' }),
     /phase/,
   )
+})
+
+test('learn_enter_classroom refuses a lesson that has no lecture yet', async (t) => {
+  const h = await harness(t)
+  await h.call('learn_plan_set', { subject: 'vue', plan: planInput() })
+  await assert.rejects(
+    () => h.call('learn_enter_classroom', { subject: 'vue', lessonId: 'l1' }),
+    /还没有讲义/,
+  )
+  // Nothing was queued: the panel must not jump to an empty classroom.
+  assert.equal(await fs.stat(path.join(h.dataDir, '.panel-command.json')).then(() => true).catch(() => false), false)
+})
+
+test('learn_enter_classroom queues exactly one command for the lesson', async (t) => {
+  const h = await harness(t)
+  await h.call('learn_plan_set', { subject: 'vue', plan: planInput() })
+  await h.call('learn_lecture_save', {
+    subject: 'vue',
+    lessonId: 'l1',
+    title: 'One board',
+    slides: [{ title: 'A', body: '一句。', narration: '一句。' }],
+  })
+  const text = await h.text('learn_enter_classroom', { subject: 'vue' })
+  assert.match(text, /已请求进入课堂/)
+  assert.match(text, /vue/)
+  assert.match(text, /`l1`/)
+
+  const command = JSON.parse(await fs.readFile(path.join(h.dataDir, '.panel-command.json'), 'utf8'))
+  assert.equal(command.action, 'open-lecture')
+  assert.equal(command.subject, 'vue')
+  assert.equal(command.lessonId, 'l1')
 })

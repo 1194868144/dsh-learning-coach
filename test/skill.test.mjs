@@ -57,7 +57,7 @@ test('lectures are a board classroom: one written line per step, practice holds,
   assert.match(skill, /必须写 `covers`/)
   assert.match(skill, /不要念答案/)
   assert.match(skill, /答完或跳过才能继续/)
-  assert.match(skill, /不要把整份讲义复制回聊天/)
+  assert.match(skill, /不要在聊天里复述讲义/)
   assert.match(skill, /讲义不是进度事实/)
   assert.match(skill, /learn_lecture_save\(subject:"vue", lessonId:"l07"/)
 })
@@ -87,4 +87,13 @@ test('coaching never creates a DSH todo list', () => {
 test('skill uses no emoji or decorative markers', () => {
   const found = skill.match(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}]/gu)
   assert.equal(found, null, `found: ${found?.join(' ')}`)
+})
+
+test('saying "start" opens the classroom instead of probing again', () => {
+  assert.match(skill, /learn_enter_classroom/)
+  assert.match(skill, /进课堂/)
+  assert.match(skill, /只回一句“课堂已打开，按开始上课”/)
+  assert.match(skill, /已经记录过 `goal\.baseline` 的科目不要再探测/)
+  assert.match(skill, /用户说“开始”不是探测信号/)
+  assert.match(skill, /不要先出一张摸底题/)
 })

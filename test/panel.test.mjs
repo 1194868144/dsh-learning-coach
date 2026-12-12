@@ -442,6 +442,18 @@ test('client manifest and module loader contribution are complete', async () => 
   )
   assert.equal(modelSettingsBlock.includes("h('select'"), false, 'the settings forms draw their own select')
   assert.equal((modelSettingsBlock.match(/h\(Select, \{/g) || []).length, 3)
+
+  // The classroom has to open from a chat turn. The host queues one command and
+  // the client module polls for it — at module level, because the panel is not
+  // mounted while the user reads the conversation.
+  assert.equal(source.includes('function startClassroomWatch('), true)
+  assert.equal(source.includes('function subscribeClassroom('), true)
+  assert.equal(source.includes('/dsh-learning-coach/api/panel-command'), true)
+  assert.equal(source.includes('selectPanel(PANEL_ID)'), true, 'arriving must reveal the panel, not just switch it while closed')
+  assert.equal(source.includes('takePendingClassroomCommand()'), true, 'a command that landed while the panel was closed is claimed on mount')
+  assert.equal(source.includes("startClassroomWatch(ctx, { layout: () => layoutService || ctx.get('layout') })"), true)
+  assert.equal(source.includes('autoStart, onAutoStarted: () => setAutoStart(false)'), true)
+  assert.equal(source.includes('startSlide(0, { reset: true, auto: boardMode })'), true, 'the called class starts through the same entry as the start card')
   assert.equal(source.includes('showSettings'), false)
   assert.equal(source.includes('showModel'), false)
   assert.equal(source.includes('dlc-ttsBackdrop'), false)
