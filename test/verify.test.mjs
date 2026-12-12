@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import childProcess, { spawn } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { syncBuiltinESMExports } from 'node:module'
-import { promises as fs } from 'node:fs'
+import { promises as fs, readFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
@@ -118,12 +118,32 @@ test('runCommand reports a missing executable without throwing', async (t) => {
 })
 
 function isAlive(pid) {
+  if (process.platform === 'linux') {
+    // A killed descendant may linger as a zombie until its new parent reaps it.
+    // It no longer runs, but kill(pid, 0) still succeeds, so read the state.
+    try {
+      const stat = readFileSync(`/proc/${pid}/stat`, 'utf8')
+      const state = stat.slice(stat.lastIndexOf(')') + 2, stat.lastIndexOf(')') + 3)
+      if (state === 'Z') return false
+    } catch (error) {
+      if (error.code === 'ENOENT') return false
+      throw error
+    }
+  }
   try {
     process.kill(pid, 0)
     return true
   } catch (error) {
     if (error.code !== 'ESRCH') throw error
     return false
+  }
+}
+
+async function waitForDead(pid, timeoutMs = 2000) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (!isAlive(pid)) return
+    await new Promise((resolve) => setTimeout(resolve, 25))
   }
 }
 
@@ -203,7 +223,10 @@ for (const reason of ['timeout', 'abort']) {
       assert.equal(result.aborted, reason === 'abort')
       assert.doesNotMatch(result.output, /无法清理验收进程树/)
       assert.ok(result.durationMs < 9000)
-      for (const pid of pids) assert.equal(isAlive(pid), false, `process ${pid} survived ${reason}`)
+      for (const pid of pids) {
+        await waitForDead(pid)
+        assert.equal(isAlive(pid), false, `process ${pid} survived ${reason}`)
+      }
     } finally {
       controller.abort()
       await pending
