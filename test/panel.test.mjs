@@ -642,7 +642,9 @@ test('lecture resumes where it stopped and never leaks unspoken pages', async ()
   // The restore must not depend on the stale render-time board, which is null
   // on the first load — that bug made resume silently a no-op.
   const loadDeck = source.slice(source.indexOf('const resume = readLectureResume('), source.indexOf('setIndex(resumePage);'))
-  assert.ok(loadDeck.includes('buildBoard(deck)'), 'restore must build the board from the fetched deck')
+  // The call may carry layout options (wide vs strip); what matters is that the
+  // board is built from the freshly fetched deck, not from the render-time one.
+  assert.ok(loadDeck.includes('buildBoard(deck'), 'restore must build the board from the fetched deck')
   assert.equal(loadDeck.includes('&& board)'), false, 'restore must not be gated on the previous render board')
 })
 
