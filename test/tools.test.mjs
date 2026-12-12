@@ -794,3 +794,49 @@ test('marking a point taught warns when the lesson still has no lecture', async 
   const withDeck = await h.text('learn_lesson_progress', { subject: 'vue', lessonId: 'l1', action: 'teach', points: [2] })
   assert.equal(withDeck.includes('这一节还没有讲义'), false, 'no warning once the classroom can be entered')
 })
+test('learn_lecture_save points out pages whose code is never revealed', async (t) => {
+  const h = await harness(t)
+  await h.call('learn_plan_set', { subject: 'vue', plan: planInput() })
+  const steps = (revealed) => [
+    { say: '先看第一行声明。', ...(revealed ? { codeLines: [1] } : {}) },
+    { say: '第二行把结果打印出来。', ...(revealed ? { codeLines: [2] } : {}) },
+    { say: '这一段只有两行。' },
+    { say: '记住这两行的分工。' },
+  ]
+  const text = await h.text('learn_lecture_save', {
+    subject: 'vue',
+    lessonId: 'l1',
+    presentation: 'board',
+    title: '两个代码页',
+    slides: [
+      { title: '忘了揭示', covers: [1], code: { lang: 'ts', code: 'const a = 1;\nconsole.log(a);' }, steps: steps(false) },
+      { title: '写清楚了', covers: [2], code: { lang: 'ts', code: 'const a = 1;\nconsole.log(a);' }, steps: steps(true) },
+    ],
+  })
+  // Page 1 names no line at all: it would play as an empty box that reads 0/2.
+  assert.match(text, /提示：第 1 页有代码/)
+  assert.equal(text.includes('第 2 页有代码'), false, 'a page with codeLines is not flagged')
+})
+
+test('learn_lecture_save stays quiet when every code page reveals its lines', async (t) => {
+  const h = await harness(t)
+  await h.call('learn_plan_set', { subject: 'vue', plan: planInput() })
+  const text = await h.text('learn_lecture_save', {
+    subject: 'vue',
+    lessonId: 'l1',
+    presentation: 'board',
+    title: '一页',
+    slides: [{
+      title: '写清楚了',
+      covers: [1],
+      code: { lang: 'ts', code: 'const a = 1;\nconsole.log(a);' },
+      steps: [
+        { say: '先看第一行声明。', codeLines: [1] },
+        { say: '第二行把结果打印出来。', codeLines: [2] },
+        { say: '这一段只有两行。' },
+        { say: '记住这两行的分工。' },
+      ],
+    }],
+  })
+  assert.equal(text.includes('有代码，但没有任何一步'), false)
+})

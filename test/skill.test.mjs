@@ -105,3 +105,8 @@ test('the standard lesson loop enters the classroom before it teaches', () => {
   assert.match(skill, /就在聊天里讲 \/ 不要讲义/)
   assert.match(skill, /生成了讲义却没进课堂/)
 })
+
+test('board authoring requires codeLines whenever a page has code', () => {
+  assert.match(skill, /这一页有 `code` 就必须至少一步写 `codeLines`/)
+  assert.match(skill, /那是漏写，不是排版选择/)
+})

@@ -930,3 +930,54 @@ test('a tall code-and-prompt page keeps the prompt inside the paper', async () =
     `the prompt stays above the sheet footer (${practice.y + practice.h} <= ${sheet.y + sheet.h - 8})`,
   )
 })
+
+test('a listing no step ever names is shown instead of playing as a blank box', async () => {
+  const client = await loadClient()
+  const { boardStateAt, boardNodeIds } = client.__board
+  const silent = {
+    id: 's9',
+    code: { lang: 'ts', code: 'const a = 1;\nconsole.log(a);\nconsole.log(a + 1);' },
+    steps: [{ say: '先看第一句。' }, { say: '再看第二句。' }],
+  }
+  // No step lists a line, so the whole listing is on the board from the start.
+  for (const cursor of [0, 1, Infinity]) {
+    // Spread out of the vm realm: a cross-realm array fails deepStrictEqual.
+    assert.deepEqual([...boardStateAt(silent, cursor).codeLines], [1, 2, 3], `cursor ${cursor}`)
+  }
+  const deck = { subject: 'vue', lessonId: 'l1', title: 't', presentation: 'board', slides: [silent] }
+  assert.equal(boardNodeIds({}, deck, 0, 0).has('s9:code'), true, 'the code node is there from the first step')
+
+  // Authored reveals keep their timing: this fallback must not flatten them.
+  const authored = {
+    ...silent,
+    steps: [
+      { say: '先看第一行。', codeLines: [1] },
+      { say: '再看后两行。', codeLines: [2, 3] },
+    ],
+  }
+  assert.deepEqual([...boardStateAt(authored, 0).codeLines], [1])
+  assert.deepEqual([...boardStateAt(authored, 1).codeLines], [1, 2, 3])
+
+  // A page that starts with a line-less step is not a missing reveal: it must
+  // start empty, or the whole listing would appear and then shrink.
+  const deferred = {
+    ...silent,
+    steps: [
+      { say: '先讲背景。' },
+      { say: '再看这两行。', codeLines: [1, 2] },
+    ],
+  }
+  assert.deepEqual([...boardStateAt(deferred, 0).codeLines], [], 'nothing is written yet')
+  assert.deepEqual([...boardStateAt(deferred, 1).codeLines], [1, 2])
+})
+
+test('a code card is tall enough for its real line height', async () => {
+  const client = await loadClient()
+  const { codeNodeHeight } = client.__board
+  const five = 'a\nb\nc\nd\ne'
+  // 12.5px × 1.7 = 21.25px per row, plus head, gap, padding and border. The old
+  // 20px/row estimate left every card a few pixels short, so it always scrolled.
+  assert.ok(codeNodeHeight(five) >= 28 + 2 + 15 + 10 + 5 * 21.25, 'five rows fit without scrolling')
+  assert.ok(codeNodeHeight('a') >= 120, 'the floor stays')
+  assert.equal(codeNodeHeight(Array.from({ length: 200 }, (_, i) => `line ${i}`).join('\n')), 680, 'the cap stays')
+})
