@@ -523,3 +523,225 @@ test('figure layout separates hash buckets from right-hand chain nodes, keeps sh
   }, 0)
   assert.equal(multiRect.shapes[0].lines.length, 2)
 })
+
+// ── Wide (landscape) page composition ──────────────────────────────────────
+// A page is the shape of the viewport now: teaching column left, supporting
+// material right. These tests pin the geometry so a later tweak cannot quietly
+// bring the tall strip back.
+
+const WIDE_CODE = ['int[] arr = new int[4];', 'int top = 0;', 'arr[top++] = 1;', 'arr[top++] = 2;', 'int x = arr[--top];', 'return x;'].join('\n')
+
+function wideSteps(count, withCode = true) {
+  return Array.from({ length: count }, (_, index) => ({
+    say: `第 ${index + 1} 步解释一下这里发生了什么，这一句口播大概会有三十到四十个字。`,
+    write: `第 ${index + 1} 步写在板上的短句`,
+    ...(withCode ? { codeLines: [index + 1] } : {}),
+  }))
+}
+
+const WIDE_PRACTICE = {
+  question: '取出元素时 top 应该怎么变？',
+  options: ['先自增再读', '先自减再读', '不变'],
+  answer: '先自减再读',
+  explanation: '栈是后进先出，弹出要先退一格。',
+}
+
+/** Five pages covering every composition: text only, code, figure, code+prompt,
+    figure+code. */
+function wideDeck() {
+  const page = (id, title, overrides) => ({
+    id,
+    presentation: 'board',
+    title,
+    covers: [Number(id.slice(1))],
+    steps: wideSteps(4, false),
+    ...overrides,
+  })
+  return {
+    subject: 'dsa',
+    lessonId: 'l1',
+    title: '栈与队列',
+    presentation: 'board',
+    slides: [
+      page('s1', '栈是什么：先看一个数组和 top', { code: { lang: 'java', code: WIDE_CODE }, steps: wideSteps(5) }),
+      page('s2', '入栈与出栈的内存变化', {
+        code: { lang: 'java', code: WIDE_CODE },
+        figure: MEMORY_FIGURE,
+        steps: wideSteps(4).map((step, index) => ({ ...step, figureFrame: index < 2 ? 0 : 1 })),
+      }),
+      page('s3', '为什么用 top 而不是 size', { steps: wideSteps(4, false) }),
+      page('s4', '练习：这一行的 top 是多少', { code: { lang: 'java', code: WIDE_CODE }, steps: wideSteps(3), practice: WIDE_PRACTICE }),
+    ],
+  }
+}
+
+function pageNodes(board, slideIndex) {
+  return board.nodes.filter((node) => node.slideIndex === slideIndex)
+}
+
+test('a wide page puts code and figure beside the teaching column, not below it', async () => {
+  const client = await loadClient()
+  const deck = normalizeLecture(wideDeck())
+  const wide = client.__board.buildBoard(deck, { wide: true })
+  const tall = client.__board.buildBoard(deck)
+
+  const codePage = wide.sheets.find((sheet) => sheet.slideIndex === 0)
+  const tallCodePage = tall.sheets.find((sheet) => sheet.slideIndex === 0)
+  assert.ok(codePage.h < tallCodePage.h, 'the code page must be shorter once its code sits in a side column')
+  assert.ok(codePage.w > tallCodePage.w, 'and wider, which is the whole point')
+
+  const code = wide.nodes.find((node) => node.id === 's1:code')
+  const steps = pageNodes(wide, 0).filter((node) => node.kind === 'step')
+  assert.ok(code.x >= steps[0].x + steps[0].w, 'code starts after the teaching column')
+  assert.equal(code.y, steps[0].y, 'both columns start on the same line')
+  assert.ok(code.x + code.w <= codePage.x + codePage.w - 8, 'the code card stays on the paper')
+
+  // The figure is a rigid 600×520 canvas and must keep its authored size.
+  const figurePage = wide.sheets.find((sheet) => sheet.slideIndex === 1)
+  const tallFigurePage = tall.sheets.find((sheet) => sheet.slideIndex === 1)
+  const figure = wide.nodes.find((node) => node.id === 's2:figure')
+  const figureSteps = pageNodes(wide, 1).filter((node) => node.kind === 'step')
+  assert.equal(figure.w, 600, 'the figure keeps its 600 board units')
+  assert.ok(figure.x >= figureSteps[0].x + figureSteps[0].w, 'the figure sits in the side column')
+  assert.ok(figure.x + figure.w <= figurePage.x + figurePage.w - 8)
+  assert.ok(figurePage.h < tallFigurePage.h, 'the figure page is shorter than its strip version')
+
+  // Stacking a figure and a code listing in one column would make the page
+  // tall again, so the code rejoins the teaching column under the steps.
+  const figureCode = wide.nodes.find((node) => node.id === 's2:code')
+  assert.equal(figureCode.x, figureSteps[0].x, 'code rejoins the teaching column on a figure page')
+  assert.equal(figureCode.w, figureSteps[0].w, 'and takes that column width')
+  assert.ok(figureCode.y >= figureSteps.at(-1).y + figureSteps.at(-1).h, 'it sits under the steps')
+})
+
+test('a wide page keeps every node on the paper and out of its neighbours', async () => {
+  const client = await loadClient()
+  const board = client.__board.buildBoard(normalizeLecture(wideDeck()), { wide: true })
+
+  for (const sheet of board.sheets) {
+    const nodes = pageNodes(board, sheet.slideIndex)
+    // The title spans the page, the rest must not overlap anything.
+    for (let i = 0; i < nodes.length; i += 1) {
+      for (let j = i + 1; j < nodes.length; j += 1) {
+        const a = nodes[i]
+        const b = nodes[j]
+        const overlaps = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+        assert.equal(overlaps, false, `${a.id} overlaps ${b.id} on page ${sheet.page}`)
+      }
+    }
+    for (const node of nodes) {
+      assert.ok(node.x >= sheet.x + 8, `${node.id} starts inside the paper`)
+      assert.ok(node.x + node.w <= sheet.x + sheet.w - 8, `${node.id} ends inside the paper`)
+      assert.ok(node.y + node.h <= sheet.y + sheet.h - 8, `${node.id} stays above the sheet footer`)
+    }
+    // The spoken line is a reserved strip: nothing may be written under it.
+    if (sheet.speech) {
+      assert.ok(sheet.speech.w > 700, 'the strip uses the paper width')
+      for (const node of nodes) {
+        assert.equal(node.y < sheet.speech.y && node.y + node.h > sheet.speech.y, false, `${node.id} collides with the voice strip`)
+      }
+    }
+  }
+})
+
+test('a wide page closes with a full-width prompt under both columns', async () => {
+  const client = await loadClient()
+  const board = client.__board.buildBoard(normalizeLecture(wideDeck()), { wide: true })
+  const sheet = board.sheets.find((item) => item.slideIndex === 3)
+  const practice = board.nodes.find((node) => node.id === 's4:practice')
+  const code = board.nodes.find((node) => node.id === 's4:code')
+  const steps = pageNodes(board, 3).filter((node) => node.kind === 'step')
+
+  assert.equal(practice.w, sheet.w - 96, 'the prompt spans the page content, not a 380px strip')
+  assert.ok(practice.y >= Math.max(code.y + code.h, steps.at(-1).y + steps.at(-1).h), 'it is the closing beat')
+})
+
+test('wide page widths are fixed per composition so the grid stays predictable', async () => {
+  const client = await loadClient()
+  const board = client.__board.buildBoard(normalizeLecture(wideDeck()), { wide: true })
+  const widthOf = (slideIndex) => board.sheets.find((sheet) => sheet.slideIndex === slideIndex).w
+
+  assert.equal(widthOf(0), 1324, 'code page: 760 + 28 + 440 + 2×24 padding, plus the sheet border')
+  assert.equal(widthOf(1), 1384, 'figure page: 660 + 28 + 600 + 2×24 padding, plus the sheet border')
+  assert.equal(widthOf(2), 1144, 'text page: one 1048 column')
+  assert.equal(board.colWidth, 1336, 'columns are uniform and sized by the widest page body')
+})
+
+test('the strip layout is what you get by default, byte for byte', async () => {
+  const client = await loadClient()
+  const deck = normalizeLecture(wideDeck())
+  const implicit = client.__board.buildBoard(deck)
+  const explicit = client.__board.buildBoard(deck, { wide: false })
+
+  assert.equal(implicit.wide, false)
+  assert.equal(implicit.colWidth, 900)
+  assert.deepEqual(
+    implicit.nodes.map((node) => [node.id, node.x, node.y, node.w, node.h]),
+    explicit.nodes.map((node) => [node.id, node.x, node.y, node.w, node.h]),
+  )
+})
+
+test('composition never changes what is written while which sentence plays', async () => {
+  const client = await loadClient()
+  const deck = normalizeLecture(wideDeck())
+  const tall = client.__board.buildBoard(deck)
+  const wide = client.__board.buildBoard(deck, { wide: true })
+  const tallById = new Map(tall.nodes.map((node) => [node.id, node]))
+
+  assert.equal(wide.nodes.length, tall.nodes.length, 'both compositions draw the same nodes')
+  for (const node of wide.nodes) {
+    const other = tallById.get(node.id)
+    assert.ok(other, `${node.id} exists in both`)
+    assert.equal(node.at, other.at, `${node.id} reveals at the same moment`)
+    assert.equal(node.until, other.until, `${node.id} finishes at the same moment`)
+  }
+})
+
+test('a narrated page keeps working in the wide composition', async () => {
+  const client = await loadClient()
+  const deck = normalizeLecture({
+    subject: 'vue',
+    lessonId: 'l1',
+    title: '旁白讲义',
+    slides: [{
+      id: 'n1',
+      title: '为什么响应式要依赖收集',
+      body: '摘要。',
+      narration: '第一句讲为什么。第二句讲怎么做。第三句补一个例子，让旁白足够长。',
+      code: { lang: 'js', code: 'const a = 1\nconsole.log(a)' },
+    }],
+  })
+  const board = client.__board.buildBoard(deck, { wide: true })
+  const sheet = board.sheets[0]
+  const code = board.nodes.find((node) => node.kind === 'code')
+  const texts = board.nodes.filter((node) => node.kind === 'text')
+
+  assert.ok(texts.length >= 1, 'the narration is what the page shows')
+  assert.ok(code.x >= texts[0].x + texts[0].w, 'code takes the side column')
+  for (const node of board.nodes) {
+    assert.ok(node.x + node.w <= sheet.x + sheet.w - 8, `${node.id} stays on the paper`)
+    assert.ok(node.y + node.h <= sheet.y + sheet.h - 8, `${node.id} stays above the footer`)
+  }
+})
+
+test('a wide page fits the screen instead of being scaled down to fit', async () => {
+  const client = await loadClient()
+  const { buildBoard, fitPageCamera } = client.__board
+  const viewport = { width: 1440, height: 860 }
+  const wide = buildBoard(normalizeLecture(wideDeck()), { wide: true })
+  const tall = buildBoard(normalizeLecture(wideDeck()))
+
+  for (const sheet of wide.sheets) {
+    const camera = fitPageCamera({ x: sheet.x, y: sheet.y, w: sheet.w, h: sheet.h }, viewport, { wide: true })
+    assert.ok(camera.z >= 0.85, `page ${sheet.page} must not shrink below 0.85 (got ${camera.z.toFixed(2)})`)
+    assert.ok(13 * camera.z >= 11, `page ${sheet.page} body text stays readable (${(13 * camera.z).toFixed(1)}px)`)
+  }
+  // The strip layout is the reason this change exists: it is the one that shrinks.
+  const tally = (built, isWide) => built.sheets.map((sheet) => fitPageCamera(
+    { x: sheet.x, y: sheet.y, w: sheet.w, h: sheet.h }, viewport, { wide: isWide },
+  ).z)
+  const tallWorst = Math.min(...tally(tall, false))
+  const wideWorst = Math.min(...tally(wide, true))
+  assert.ok(tallWorst < wideWorst, `the strip layout must be the one that shrinks (tall ${tallWorst.toFixed(2)} vs wide ${wideWorst.toFixed(2)})`)
+  assert.ok(fitPageCamera({ x: 0, y: 0, w: 948, h: 578 }, viewport, { wide: false }).z <= 1.08, 'strip zoom stays capped')
+})
