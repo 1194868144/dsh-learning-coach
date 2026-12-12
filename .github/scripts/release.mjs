@@ -254,7 +254,7 @@ export async function ensureGitHubRelease({ state, repository, token, fetcher = 
   const response = await fetcher(url, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
     body: JSON.stringify({ tag_name: state.tag, target_commitish: state.commit, name: state.tag,
       generate_release_notes: true, make_latest: latest?.version === state.version ? 'true' : 'false',
-      body: `npm 已确认公开：[${state.name}@${state.version}](https://www.npmjs.com/package/${state.name}/v/${state.version})。\n\n安装：\`${state.name}@${state.version}\`\n\n仅支持运行于 Windows 的 DSH Host。` }),
+      body: `npm 已确认公开：[${state.name}@${state.version}](https://www.npmjs.com/package/${state.name}/v/${state.version})。\n\n安装：\`${state.name}@${state.version}\`\n\n仅支持运行于 Windows 或 Linux 的 DSH Host。` }),
     signal: AbortSignal.timeout(30_000) })
   if (!response.ok) throw new Error(`创建 GitHub Release 失败：HTTP ${response.status}；可重跑原运行，npm 包不会重复上传。`)
   return { created: true, release: await response.json() }

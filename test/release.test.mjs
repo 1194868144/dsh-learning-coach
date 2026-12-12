@@ -256,6 +256,7 @@ test('GitHub creates only absent Releases and does not mark an old retry latest'
     assert.equal(body.tag_name, state.tag)
     assert.equal(body.target_commitish, state.commit)
     assert.equal(body.make_latest, latest === state.version ? 'true' : 'false')
+    assert.match(body.body, /Windows 或 Linux 的 DSH Host/)
   }
   await assert.rejects(() => ensureGitHubRelease({ state, repository: 'owner/repo', token: 'fake',
     fetcher: async () => response(403) }), /HTTP 403/)
