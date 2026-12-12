@@ -8,3 +8,5 @@ probe.out
 *.tgz
 .dsh-canvas/
 .dsh/
+AGENTS.md
+CLAUDE.md
