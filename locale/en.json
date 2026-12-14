@@ -469,6 +469,9 @@
     "localRecords": "Dates and content come from the current learning log",
     "completedRoute": "This route is complete",
     "reviewPlan": "Review learning plan",
-    "noNextPoint": "All points are covered. Move on to practice or acceptance."
+    "noNextPoint": "All points are covered. Move on to practice or acceptance.",
+    "copyCode": "Copy",
+    "codeCopied": "Copied",
+    "codeCopyFailed": "Copy failed"
   }
 }

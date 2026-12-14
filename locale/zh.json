@@ -469,6 +469,9 @@
     "localRecords": "记录日期与内容来自当前学习日志",
     "completedRoute": "这条路线已走完",
     "reviewPlan": "回看学习计划",
-    "noNextPoint": "本节学习点已完成，可以进行练习或验收。"
+    "noNextPoint": "本节学习点已完成，可以进行练习或验收。",
+    "copyCode": "复制",
+    "codeCopied": "已复制",
+    "codeCopyFailed": "复制失败"
   }
 }

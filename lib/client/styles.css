@@ -58,13 +58,17 @@
 .dlc-codeScroll::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--dsw-alias-label-tertiary,#8b93a1) 55%,transparent);border-radius:3px}
 .dlc-codeScroll code{display:block;font:inherit;white-space:pre}
 .dlc-codeLine{display:block;min-height:1.7em;border-radius:3px;padding:1px 4px}
-.dlc-tok-keyword{color:color-mix(in srgb,var(--dsw-alias-brand-primary,#4f6ef7) 92%,#1f2328);font-weight:600}
-.dlc-tok-type{color:#9a34b3}
-.dlc-tok-string{color:#c24032}
-.dlc-tok-number{color:#1f6feb}
-.dlc-tok-comment{color:#8b93a1;font-style:italic}
-.dlc-tok-regex{color:#9a6700}
-.dlc-tok-decorator{color:#8250df}
+.dlc-tok-keyword{color:var(--dlc-code-keyword);font-weight:600}
+.dlc-tok-type{color:var(--dlc-code-type)}
+.dlc-tok-function{color:var(--dlc-code-function)}
+.dlc-tok-property{color:var(--dlc-code-property)}
+.dlc-tok-string{color:var(--dlc-code-string)}
+.dlc-tok-number{color:var(--dlc-code-number)}
+.dlc-tok-comment{color:var(--dlc-code-comment);font-style:italic}
+.dlc-tok-regex{color:var(--dlc-code-regex)}
+.dlc-tok-decorator{color:var(--dlc-code-decorator)}
+.dlc-tok-tag{color:var(--dlc-code-tag)}
+.dlc-tok-attribute{color:var(--dlc-code-attribute)}
 .dlc-tok-punct{color:inherit}
 .dlc-tok-plain{color:inherit}
 .dlc-codeLine.is-pulsing{animation:dlc-codePulse 1.65s ease-in-out infinite}
@@ -1134,6 +1138,17 @@ a.dlc-sourceChip:hover{border-color:var(--dlc-green);color:var(--dlc-green)}
   --dlc-board-fig-border:#d5cfc1;
   --dlc-board-body:#38403c;
   --dlc-board-code-border:rgba(226,221,208,.75);
+  --dlc-code-keyword:#2f5b52;
+  --dlc-code-type:#7a3e9c;
+  --dlc-code-function:#315f9e;
+  --dlc-code-property:#6d5a2f;
+  --dlc-code-string:#b34732;
+  --dlc-code-number:#2a5ea8;
+  --dlc-code-comment:#626f68;
+  --dlc-code-regex:#8a6416;
+  --dlc-code-decorator:#7048a6;
+  --dlc-code-tag:#1f5d73;
+  --dlc-code-attribute:#8a5a1e;
   --dlc-board-step-active:linear-gradient(90deg,rgba(53,92,90,.055),rgba(53,92,90,0) 72%);
   --dlc-board-choice-bg:rgba(255,255,255,.65);
   --dlc-board-choice-border:#e6dfd2;
@@ -1851,6 +1866,17 @@ body[data-ds-dark-theme] .dlc-settingsPage{
   --dlc-board-fig-border:#3a4b42;
   --dlc-board-body:#dfe7e0;
   --dlc-board-code-border:rgba(143,199,177,.18);
+  --dlc-code-keyword:#a6d5c0;
+  --dlc-code-type:#d3b2ec;
+  --dlc-code-function:#9ec8f2;
+  --dlc-code-property:#d9c18b;
+  --dlc-code-string:#e9a99a;
+  --dlc-code-number:#93bdf5;
+  --dlc-code-comment:#93a39a;
+  --dlc-code-regex:#dfbd7d;
+  --dlc-code-decorator:#c7a8f2;
+  --dlc-code-tag:#8fd3d9;
+  --dlc-code-attribute:#e3c07f;
   --dlc-board-step-active:linear-gradient(90deg,rgba(143,199,177,.1),rgba(143,199,177,0) 72%);
   --dlc-board-choice-bg:rgba(143,199,177,.05);
   --dlc-board-choice-border:#34463d;
@@ -1873,13 +1899,6 @@ body[data-ds-dark-theme] .dlc-settingsPage{
    were never re-declared, so they need an explicit night mapping. */
 body[data-ds-dark-theme] .dlc-figLinkLabel,
 body[data-ds-dark-theme] .dlc-figBraceText{stroke:var(--dlc-board-bg)}
-body[data-ds-dark-theme] .dlc-tok-keyword{color:var(--dlc-accent)}
-body[data-ds-dark-theme] .dlc-tok-type{color:#d3b2ec}
-body[data-ds-dark-theme] .dlc-tok-string{color:#e9a99a}
-body[data-ds-dark-theme] .dlc-tok-number{color:#93bdf5}
-body[data-ds-dark-theme] .dlc-tok-comment{color:#93a39a}
-body[data-ds-dark-theme] .dlc-tok-regex{color:#dfbd7d}
-body[data-ds-dark-theme] .dlc-tok-decorator{color:#c7a8f2}
 body[data-ds-dark-theme] .dlc-codeLine.is-marked{background:rgba(143,199,177,.12);box-shadow:inset 2px 0 0 var(--dlc-accent)}
 body[data-ds-dark-theme] .dlc-bnodeCodeHead{color:var(--dlc-muted)}
 body[data-ds-dark-theme] .dlc-bnodeCodeHead small{color:var(--dlc-subtle-ink)}
@@ -2031,3 +2050,13 @@ body[data-ds-dark-theme] .dlc-reviewDue{border-color:var(--dlc-border);backgroun
 @container dlcpanel (max-width:820px){
   .dlc-boardStage .dlc-outline.dlc-boardRail{position:absolute;left:0;top:0;bottom:0;z-index:30;width:min(270px,72%);box-shadow:var(--dlc-shadow-soft)}
 }
+
+/* CODE card: syntax colours live in the theme tokens; the copy action sits on
+   the header's own 15px line so the card's geometric height does not move. */
+.dlc-bnodeCodeMeta{display:flex;align-items:center;gap:8px;flex:none;min-width:0}
+.dlc-codeCopy{display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:none;min-width:54px;height:15px;padding:0 4px;border:1px solid transparent;border-radius:5px;background:transparent;color:var(--dlc-subtle-ink);font:inherit;font-size:9.5px;line-height:1;letter-spacing:.02em;white-space:nowrap;cursor:pointer}
+.dlc-codeCopy:hover{color:var(--dlc-ink);background:var(--dlc-accent-wash-soft);border-color:var(--dlc-border)}
+.dlc-codeCopy:focus-visible{outline:2px solid var(--dlc-focus-ring);outline-offset:1px}
+.dlc-codeCopy.is-copied{color:var(--dlc-accent)}
+.dlc-codeCopy.is-failed{color:var(--dlc-danger)}
+.dlc-codeCopy .dlc-icon{flex:none}
