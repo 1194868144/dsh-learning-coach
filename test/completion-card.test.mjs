@@ -5,18 +5,11 @@ import fs from 'node:fs/promises'
 /**
  * Regression coverage for the lecture "这一节讲完了" completion card.
  *
- * Reported defect (customer, v0.13.1): the card showed
- *
- *   [重播本节(primary)] [返回面板] [导出 JPG]
- *   [生成讲义 · s1-l2(primary)]
- *
- * The 生成讲义 button lived outside the flex row, so it dropped onto a second
- * line and clung to the left edge. Both it and 重播本节 were painted primary,
- * so the card offered two competing primary actions and no reading order.
- *
- * Fix contract: the card leads with ONE primary action — the one that moves the
- * learner forward (生成讲义 · <next lesson>) — on its own full-width row, and
- * keeps 重播本节 / 返回面板 / 导出 JPG as secondaries in a wrapping row.
+ * The card leads with ONE primary action — the one that moves the learner
+ * forward (go to chat for practice and acceptance) — on its own full-width row.
+ * Below it, 返回面板 is the only bordered secondary button; 重播本节 and the
+ * next-lesson shortcut are quiet underlined text actions. 导出 JPG already
+ * lives in the persistent top bar and must not be duplicated in this card.
  *
  * These assertions read the source because the card is a plain render function
  * inside the browser bundle; the repo's other client tests do the same.
@@ -83,20 +76,17 @@ test('the practice/verify chat button is the card primary and sits on its own fu
   )
 })
 
-test('the secondary row carries only secondary buttons', () => {
+test('the completion footer has one secondary button, quiet text actions and no duplicate export', () => {
+  const overlay = completionOverlay()
   const row = actionsCall()
-  const labels = {
-    boardReplay: "t('boardReplay')",
-    back: "t('back')",
-    boardExport: "t('boardExport')",
-    generateLecture: "t('generateLecture')",
-  }
-  for (const [name, needle] of Object.entries(labels)) {
-    assert.ok(row.includes(needle), `${name} must stay reachable from the completion card`)
-  }
+  assert.match(row, /t\('back'\)/, '返回面板 must stay reachable from the completion card')
+  assert.match(row, /t\('boardReplay'\)/, '重播本节 must stay reachable as a quiet action')
+  const secondaries = (row.match(/dlc-secondary/g) || []).length
+  assert.equal(secondaries, 1, `返回面板 should be the only bordered secondary button, found ${secondaries}`)
+  assert.equal((row.match(/dlc-startLink/g) || []).length, 2, 'replay and the next-lesson entry use the quiet text-link style')
   const primaries = (row.match(/dlc-primary/g) || []).length
   assert.equal(primaries, 0, `the secondary row must not offer a competing primary action, found ${primaries}`)
-  assert.match(row, /dlc-secondary/, 'secondary actions share the secondary style')
+  assert.doesNotMatch(overlay, /boardExport|exportJpeg/, '导出 JPG stays in the top bar and is not duplicated in the completion card')
 })
 
 test('the completion card offers exactly one primary action overall', () => {
@@ -123,7 +113,18 @@ test('the primary call-to-action spans the card width', () => {
   assert.match(rule[1], /min-height/, 'a full-width call-to-action needs a comfortable hit target')
 })
 
-test('when the next lesson already has a lecture, the secondary CTA opens it instead of regenerating', () => {
+test('quiet text actions keep replay and next-lesson reachable without becoming buttons', () => {
+  const link = /\.dlc-startLink\{([^}]*)\}/.exec(SOURCE)
+  assert.ok(link, '.dlc-startLink needs a CSS rule')
+  assert.match(link[1], /background:\s*transparent/, 'the quiet actions must not reuse a filled button background')
+  assert.match(link[1], /border:\s*0/, 'the quiet actions must not have a button border')
+  assert.match(link[1], /text-decoration:\s*underline/, 'replay / next lesson read as text links')
+  const back = /\.dlc-startBack\{([^}]*)\}/.exec(SOURCE)
+  assert.ok(back, '.dlc-startBack needs a CSS rule')
+  assert.match(back[1], /min-height:\s*34px/, '返回面板 stays a compact secondary button')
+})
+
+test('when the next lesson already has a lecture, the quiet next-lesson action opens it instead of regenerating', () => {
   const row = actionsCall()
   assert.match(row, /nextHasLecture/, 'completion card must branch on whether the next lesson already has a lecture')
   assert.match(row, /openNextLecture/, 'existing next lecture must offer play/open action')

@@ -1588,6 +1588,14 @@ a.dlc-sourceChip:hover{border-color:var(--dlc-green);color:var(--dlc-green)}
 .dlc-startPoints span{font-size:13px;line-height:20px;color:var(--dlc-ink)}
 .dlc-lectureFoot,.dlc-generationMeta,.dlc-generationHint{font-size:12px!important;line-height:18px!important;color:var(--dlc-muted)!important}
 .dlc-progressFill{background:linear-gradient(90deg,var(--dlc-accent-fill),var(--dlc-progress-end))}
+.dlc-startNext+.dlc-startActions{justify-content:center;column-gap:16px;row-gap:2px;margin-top:10px}
+.dlc-startBack{min-height:34px;padding:0 15px;font-size:12.5px}
+.dlc-startLink{display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:0 4px;border:0;border-radius:6px;background:transparent;color:var(--dlc-muted);font:inherit;font-size:12.5px;font-weight:500;line-height:18px;text-align:center;text-decoration:underline;text-decoration-color:var(--dlc-link-underline);text-decoration-thickness:1px;text-underline-offset:4px;cursor:pointer}
+.dlc-startLink:hover:not(:disabled){color:var(--dlc-accent);text-decoration-color:var(--dlc-accent)}
+.dlc-startLink.dlc-startNextLesson{color:var(--dlc-accent)}
+.dlc-startLink.dlc-startNextLesson:hover:not(:disabled){color:var(--dlc-accent-hover)}
+.dlc-startLink:disabled{opacity:.45;cursor:default}
+.dlc-startLink:focus-visible{outline:2px solid var(--dlc-accent);outline-offset:2px}
 
 .dlc-srOnly{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
 .dlc-shortcutBtn.is-active{background:var(--dlc-accent-soft);border-color:var(--dlc-accent-edge);color:var(--dlc-accent)}
