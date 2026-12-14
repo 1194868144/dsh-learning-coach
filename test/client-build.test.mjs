@@ -57,3 +57,33 @@ test('all modular client files pass syntax checks and match lib/client.js', asyn
   const actual = (await fs.readFile(path.join(ROOT, 'lib/client.js'), 'utf8')).replace(/\r\n/g, '\n')
   assert.equal(actual, built, 'lib/client.js is out of sync with modular sources; run `npm run build:client`')
 })
+
+test('the night palette mirrors every light token and follows the DSH body attribute', async () => {
+  const css = await fs.readFile(path.join(ROOT, 'lib/client/styles.css'), 'utf8')
+  const uses = new Set([...css.matchAll(/var\((--dlc-[a-z0-9-]+)/g)].map((match) => match[1]))
+  const declarations = new Set([...css.matchAll(/(--dlc-[a-z0-9-]+)\s*:/g)].map((match) => match[1]))
+  assert.deepEqual([...uses].filter((token) => !declarations.has(token)), [], 'styles.css uses an undefined --dlc token')
+
+  const lightBlock = css.match(/\.dlc-panel,\.dlc-settingsPage\{([\s\S]*?)\n\}/)?.[1]
+  const darkBlock = css.match(/body\[data-ds-dark-theme\] \.dlc-panel,\nbody\[data-ds-dark-theme\] \.dlc-settingsPage\{([\s\S]*?)\n\}/)?.[1]
+  assert.ok(lightBlock && darkBlock, 'light and night token blocks must both exist')
+  const names = (text) => new Set([...text.matchAll(/(--dlc-[a-z0-9-]+)\s*:/g)].map((match) => match[1]))
+  const light = names(lightBlock)
+  const dark = names(darkBlock)
+  assert.ok(light.size >= 80, 'the semantic token layer should stay the single source of colour')
+  assert.deepEqual([...light].filter((name) => !dark.has(name)), [], 'every light token needs a night value')
+})
+
+test('JPG export reads the warm-paper palette outside the dark body scope', async () => {
+  const source = await fs.readFile(path.join(ROOT, 'lib/client/board.js'), 'utf8')
+  const paletteStart = source.indexOf('export function lightExportPalette')
+  const paletteEnd = source.indexOf('export function paintArrowHead')
+  assert.ok(paletteStart > 0 && paletteEnd > paletteStart, 'light export palette helper is missing')
+  const paletteSource = source.slice(paletteStart, paletteEnd)
+  assert.match(paletteSource, /doc\.documentElement\.appendChild\(probe\)/)
+  assert.doesNotMatch(paletteSource, /--dsw-/, 'export must not read DSH theme tokens')
+
+  const exportStart = source.indexOf('export function exportBoardJpeg')
+  assert.ok(exportStart > paletteStart)
+  assert.match(source.slice(exportStart, exportStart + 1200), /lightExportPalette\(scope\)/)
+})
