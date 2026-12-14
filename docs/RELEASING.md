@@ -54,6 +54,8 @@ git push origin main
 
 先完成并提交本次代码修改，确保工作区干净。在 Windows PowerShell 中运行：
 
+提交版本前同步更新记录：README「更新记录」只保留最近三次发布，其余完整历史追加到 [更新记录（历史）](CHANGELOG.md)。
+
 ```powershell
 Set-Location 'E:\dsh-pugs-cj\dsh-learning-coach'
 npm.cmd version patch
