@@ -419,6 +419,8 @@ locale/         # 中英文文案
 
 ## 更新记录
 
+- **0.15.6**：板书播放改为「口播即板书」。每步的 `say` 现在直接渲染成白板上的那句话，不再另设底部口播条，也不再为它预留整块空白；一步一句，一页 4–8 步，口播到哪句就点亮哪句，已讲过的句子留在板上。重点改用每步的 `marks` 标记，支持手绘下划线（`underline`）、手绘圈选（`circle`）与荧光笔底色（`highlight`），标记锚定在句子里的原文上，随画面缩放，导出 JPG 时也会画出。旧的 `write`、`emphasis` 与板书页 `highlight` 已移除，写进板书步骤会被保存校验直接拒绝；旧讲义页的 `highlight` 仍可用。生成提示词、`learn_lecture_save` 工具说明与学习教练技能文档已同步。
+
 - **0.15.5**：学习教练技能改为仅手动触发。`ctx.skills.register` 现在带 `invocation: { modelInvocable: false, userInvocable: true }`，技能从模型可见的技能目录里消失、模型也无法再调用 `skill` 工具加载它，避免「帮我看懂」「陪我排查」这类正常提问让教练规则被自动塞进无关会话；`/learning-coach` 仍可用，需要教练完整规则时手动输入即可。`learn_*` 工具不受这个开关影响，学习面板的「生成下一节讲义」由插件路由直接调用 `llm.stream`，也不受技能是否可自动调用的影响。使用教程同步更新：简介、「首次使用」、「怎么用」与讲义入口都写明先 `/learning-coach`，并区分技能规则与 `learn_*` 工具各自的能力边界。
 
 - **0.15.4**：修复在 DSH 0.3 上「学习数据位置」整块失效——面板显示 `Route admission unavailable`，读不到当前目录，也切不了位置。0.3 把访问检查挪到了 Web 服务器自己身上（默认 `auth: 'required'`，请求在进入处理函数前已由 `webServer.authorize` 判过），访问检查的接口也从 `connection.requestRejection` 换成 `connection.admit`；插件先问 `admit`，再用手拼的请求去二次裁决，反倒把宿主已经放行的请求判成 503，面板、讲义、设置卡的本机路由一起被拒。现在宿主有 `admit` 就交给宿主那层判，只有旧接口时回退 `requestRejection`，两个都没有才 503；路由也显式按 `auth: 'required'` 注册。跨站与无凭证请求照旧 403/401。
