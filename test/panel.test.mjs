@@ -401,7 +401,7 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(source.includes('const past = node.slideIndex < index;'), true)
   // The one interactive element keeps to its own page; everything else is gated
   // by `revealed` alone.
-  assert.match(source, /visible: \(past \|\| node\.slideIndex === index\)\s*&& \(node\.kind !== 'practice' \|\| node\.slideIndex === index\)\s*&& revealed\.has\(node\.id\)/)
+  assert.match(source, /visible: \(past \|\| node\.slideIndex === index\)\s*&& \(node\.kind !== 'practice' \|\| node\.slideIndex === index\)\s*&& \(overviewHere \|\| revealed\.has\(node\.id\)\)/)
   assert.equal(source.includes('dimmed: past'), false, 'taught pages must not be faded')
   assert.equal(source.includes('dimmed: false'), true)
   assert.equal(source.includes('.dlc-bnode.is-in.is-dim'), true)
@@ -1142,7 +1142,7 @@ test('lecture status announcements and shortcuts are discoverable without floodi
   assert.ok(page.includes("'aria-expanded': shortcutOpen ? 'true' : 'false'"), 'shortcut button must expose its open state')
   assert.ok(page.includes("className: 'dlc-shortcutPanel'"), 'shortcut help must have a visible panel')
   assert.ok(page.includes("if (shortcutOpen) { setShortcutOpen(false); return; }"), 'Escape must close shortcut help first')
-  assert.ok(page.includes("if (outlineOpen || askOpen || shortcutOpen) return;"), 'help panel must pause playback shortcuts')
+  assert.ok(page.includes("if (askOpen || shortcutOpen) return;"), 'help and ask panels must pause playback shortcuts')
   assert.ok(page.includes('const boardStatusText = boardMode'), 'status text must be shared by the visible pill and the live region')
   assert.ok(built.includes('.dlc-srOnly{position:absolute!important'), 'the live-only region must use the sr-only style')
   assert.ok(built.includes('.dlc-panel *,.dlc-settingsPage *{animation-duration:.001ms!important'), 'reduced motion must cover panel animations, including ink marks')
@@ -1159,4 +1159,29 @@ test('chat handoff helpers are included in the built client bundle', async () =>
   const built = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
   assert.ok(built.includes('function targetWorkspaceId('), 'targetWorkspaceId must be in the browser bundle')
   assert.ok(built.includes('function deliverPromptToSession('), 'deliverPromptToSession must be in the browser bundle')
+})
+
+test('the board workspace keeps a persistent contents rail and a whole-page overview', async () => {
+  const page = await fs.readFile(new URL('../lib/client/pages/lecture.js', import.meta.url), 'utf8')
+  const built = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+  assert.ok(page.includes("className: 'dlc-outline dlc-boardRail'"), 'the contents rail lives beside the viewport')
+  assert.ok(page.includes("h('div', { className: 'dlc-boardStage' },"), 'rail and viewport share the board stage')
+  assert.ok(page.includes('const [pageOverview, setPageOverview] = React.useState(false);'), 'overview is a board mode')
+  assert.ok(page.includes("if (manualViewRef.current || pageOverviewRef.current) return;"), 'queued focus timers must not pull the camera out of overview')
+  assert.equal(page.split('if (pageOverviewRef.current) return;').length - 1, 2, 'panning and wheel zoom stay disabled while the whole page is shown')
+  assert.ok(page.includes("if (pageOverview) { resetCanvas(); return; }"), 'Escape leaves overview first')
+  assert.ok(page.includes("if (askOpen || shortcutOpen) return;"), 'the persistent rail must not block board shortcuts')
+  assert.ok(page.includes("if (slideIndex === index) {"), 'clicking the current outline row resets the camera')
+  assert.ok(page.includes("pageOverview ? undefined : chooseAnswer"), 'practice controls are inert in overview')
+  assert.ok(page.includes("boardStepRef.current?.(1, { keepOverview: true })"), 'voice auto-advance must not close overview')
+  assert.ok(built.includes('.dlc-boardStage{position:relative;display:flex;flex:1;min-width:0;min-height:0}'), 'stage layout ships in the client bundle')
+  assert.ok(built.includes('.dlc-boardStage .dlc-outline.dlc-boardRail{'), 'rail layout ships in the client bundle')
+  assert.ok(built.includes('.dlc-outlineTag.is-code{'), 'card-kind tags ship in the client bundle')
+  assert.ok(built.includes('button.dlc-zoomOverview{'), 'overview button ships in the client bundle')
+  for (const file of ['zh.json', 'en.json']) {
+    const locale = JSON.parse(await fs.readFile(new URL(`../locale/${file}`, import.meta.url), 'utf8')).panel
+    for (const key of ['boardOverview', 'boardOverviewHint', 'boardOutlinePracticeTag', 'boardOutlineFigureTag', 'boardOutlineCodeTag']) {
+      assert.equal(typeof locale[key], 'string', `${file} must define ${key}`)
+    }
+  }
 })

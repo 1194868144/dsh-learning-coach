@@ -837,6 +837,21 @@ test('a wide page fits the screen instead of being scaled down to fit', async ()
   assert.ok(fitPageCamera({ x: 0, y: 0, w: 948, h: 578 }, viewport, { wide: false }).z <= 1.08, 'strip zoom stays capped')
 })
 
+test('the overview may fit one whole sheet below the normal reading floor', async () => {
+  const client = await loadClient()
+  const { fitPageCamera } = client.__board
+  const viewport = { width: 800, height: 520 }
+  const bounds = { x: 0, y: 0, w: 900, h: 1300 }
+  const regular = fitPageCamera(bounds, viewport, { wide: true })
+  const overview = fitPageCamera(bounds, viewport, { wide: true, minZoom: 0.1 })
+  assert.equal(regular.z, 0.5, 'the usual reading camera still clamps at 50%')
+  assert.ok(overview.z < regular.z, 'overview must be allowed to show the whole sheet')
+  assert.ok(overview.z >= 0.1, 'overview keeps a safe lower bound')
+  assert.ok(Math.abs((overview.x + (bounds.w / 2) * overview.z) - viewport.width / 2) < 0.001, 'overview centres the sheet horizontally')
+  assert.ok(Math.abs((overview.y + (bounds.h / 2) * overview.z) - viewport.height / 2) < 0.001, 'overview centres the sheet vertically')
+  assert.equal(fitPageCamera(bounds, viewport, { wide: true, minZoom: 0 }).z, regular.z, 'an absent minZoom keeps the old camera')
+})
+
 test('the reading camera follows the current sentence without leaving its page', async () => {
   const client = await loadClient()
   const { followStepCamera } = client.__board
