@@ -837,6 +837,35 @@ test('a wide page fits the screen instead of being scaled down to fit', async ()
   assert.ok(fitPageCamera({ x: 0, y: 0, w: 948, h: 578 }, viewport, { wide: false }).z <= 1.08, 'strip zoom stays capped')
 })
 
+test('the reading camera follows the current sentence without leaving its page', async () => {
+  const client = await loadClient()
+  const { followStepCamera } = client.__board
+  const viewport = { width: 1200, height: 700 }
+  const sheet = { x: 30, y: 20, w: 640, h: 1000 }
+  const node = { x: 60, y: 120, w: 560, h: 40 }
+
+  const camera = followStepCamera(node, sheet, viewport)
+  assert.ok(camera.z <= 1.22, 'reading zoom must stay comfortable')
+  assert.ok(camera.z >= 0.5, 'reading zoom must never shrink into illegibility')
+  const pad = 32
+  const top = sheet.y * camera.z + camera.y
+  const bottom = (sheet.y + sheet.h) * camera.z + camera.y
+  const left = sheet.x * camera.z + camera.x
+  const right = (sheet.x + sheet.w) * camera.z + camera.x
+  assert.ok(top <= pad + 0.01 && bottom >= viewport.height - pad - 0.01, 'viewport stays inside the page vertically')
+  // The page is narrower than the viewport here, so it stays centred on screen
+  // rather than dragging its edge past the padding.
+  assert.ok(left >= pad - 0.01 && right <= viewport.width - pad + 0.01, 'narrow page stays inside the viewport')
+
+  // When the whole page fits, the page itself is centred so the sentence keeps
+  // its neighbours in view instead of leaving the paper behind.
+  const shortSheet = { x: 0, y: 0, w: 640, h: 400 }
+  const second = followStepCamera({ x: 60, y: 200, w: 300, h: 30 }, shortSheet, viewport)
+  const pageCenter = shortSheet.h / 2 * second.z + second.y
+  assert.ok(Math.abs(pageCenter - viewport.height / 2) < 1, 'short page stays centred')
+  assert.ok(second.x >= pad - 0.01, 'camera never drifts past the left page edge')
+})
+
 test('the practice card reserves the room its reply needs', async () => {
   const client = await loadClient()
   const { practiceNodeHeight } = client.__board

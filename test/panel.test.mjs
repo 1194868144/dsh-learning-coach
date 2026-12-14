@@ -12,6 +12,7 @@ import {
   createOverviewHandler,
 } from '../lib/overview.js'
 import { appendLog, normalizePlan, savePlan } from '../lib/store.js'
+import { deliverPromptToSession, targetWorkspaceId } from '../lib/client/session-target.js'
 
 async function fixture(t) {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lc-panel-'))
@@ -155,6 +156,7 @@ test('client manifest and module loader contribution are complete', async () => 
   let definition
   const context = {
     console,
+    URL,
     window: { __ModuleLoader__: { load(value) { definition = value } } },
   }
   vm.runInNewContext(source, context, { filename: 'client.js' })
@@ -177,6 +179,13 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(exported.__ui.lessonBrief({ outline: '用连续内存讲清数组的代价。' }), '用连续内存讲清数组的代价。')
   assert.equal(exported.__ui.lessonMark('cs-core'), 'CS')
   assert.equal(exported.__ui.lessonMark('vue'), 'VUE')
+  const titled = exported.__ui.sourceChip('Vue 官方文档 · computed https://vuejs.org/api/computed.html')
+  assert.equal(titled.text, 'Vue 官方文档 · computed')
+  assert.equal(titled.url, 'https://vuejs.org/api/computed.html')
+  const bare = exported.__ui.sourceChip('https://www.openstax.org/books/calculus/pages/1-introduction')
+  assert.equal(bare.text, 'openstax.org')
+  assert.equal(bare.full, 'https://www.openstax.org/books/calculus/pages/1-introduction')
+  assert.equal(exported.__ui.sourceChip('本地讲义').url, null)
   // No points declared anywhere: percent falls back to lesson count.
   assert.deepEqual({ ...exported.__ui.planProgress({
     stages: [{ lessons: [{ status: 'done' }, { status: 'todo' }, { status: 'skipped' }] }],
@@ -193,6 +202,17 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(source.includes('function LearningHome'), true)
   assert.equal(source.includes('function LearningPlan'), true)
   assert.equal(source.includes('function LearningNotes'), true)
+  // The plan header lists every route (not only the first two) as a switch,
+  // and the lesson sources live on a full-width row so the third chip and the
+  // "+N" badge cannot be clipped by the narrow side column.
+  assert.equal(source.includes('dlc-headingStats dlc-routeSwitch'), true)
+  assert.equal(source.includes('dlc-routeStat'), true)
+  assert.equal(source.includes('plans.slice(0, 2)'), false)
+  const routeSwitch = source.slice(source.indexOf('dlc-headingStats dlc-routeSwitch'), source.indexOf('dlc-headingStats dlc-routeSwitch') + 1200)
+  assert.equal(routeSwitch.includes('...plans.map'), true)
+  assert.equal(routeSwitch.includes('onSubject(item.subject)'), true)
+  assert.equal(source.includes("className: 'dlc-sourceRow dlc-planSources'"), true)
+  assert.equal(source.includes("t('homeProgressSummary', { done: progress.done, total: progress.total, points: progress.pointsLearned, pointTotal: progress.pointsTotal })"), true)
   assert.equal(source.includes("homeNav: '学习首页'"), true)
   assert.equal(source.includes("planNav: '学习计划'"), true)
   assert.equal(source.includes("notesNav: '错题与笔记'"), true)
@@ -349,24 +369,31 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(source.includes('dlc-practiceInline'), true)
   assert.equal(source.includes('dlc-practiceChoice'), true)
   assert.equal(source.includes('dlc-question'), false)
-  // Space no longer toggles playback during a lesson; the transport buttons do.
-  assert.match(source, /if \(event\.code === 'Space'\) \{ event\.preventDefault\(\); \}/)
+  // Space toggles playback (board voice included) and arrow keys walk steps.
+  assert.match(source, /if \(event\.code === 'Space'\) \{\s*if \(event\.repeat\) return;\s*event\.preventDefault\(\);/)
+  assert.match(source, /const forward = event\.key === 'ArrowRight' \|\| event\.key === 'ArrowDown';/)
+  assert.ok(source.includes("target?.closest?.('button, a, [role=\"button\"], [role=\"tab\"], [role=\"menuitem\"]')"), 'typing and native button activation must win over shortcuts')
+  assert.ok(source.includes("t('boardShortcutHint')"), 'shortcuts must be discoverable from the status bar')
+  assert.ok(source.includes('event.currentTarget.focus?.({ preventScroll: true });'), 'clicking the canvas must release toolbar-button focus so Space shortcuts reach the player')
+  assert.ok(source.includes('tabIndex: -1'), 'the board viewport must be programmatically focusable for the canvas-click focus handoff')
+  assert.ok(source.includes('const boardProgress = resumeCursor >= 0 ? (resumeCursor + 1) / pageSteps : 0;'), 'a restored board must derive its ratio from the restored step cursor')
+  assert.ok(source.includes('setRatio(boardProgress);'), 'the status bar ratio must be restored with the board step cursor')
   // Playout telemetry drives the board clock, not network arrival.
   assert.equal(source.includes("type: 'played'"), true)
 
   // Manual pan/zoom must suspend cinematic follow without touching playback.
   // Otherwise the 90 ms tick pulls the canvas back every 2.2 seconds.
   assert.match(source, /if \(!manualViewRef\.current && latest/)
-  assert.match(source, /const focusNode = React\.useCallback\(\(node, smooth = true\) => \{\s*[\s\S]*?if \(manualViewRef\.current\) return;/)
+  assert.match(source, /const focusNode = React\.useCallback\(\(node, smooth = true, options = \{\}\) => \{\s*[\s\S]*?if \(manualViewRef\.current\) return;/)
   assert.equal(source.includes('onLostPointerCapture: endPan'), true)
   assert.equal(source.includes('setManualView(false)'), true)
 
-  // The timeline is a progress display, not a seek bar: no page buttons and
-  // no arrow-key jumps. A paused page resumes from its exact ratio.
+  // The timeline is a progress display, not a seek bar: no page buttons.
+  // Arrow keys walk board steps; a paused page resumes from its exact ratio.
   assert.equal(source.includes('dlc-segments is-readonly'), true)
   assert.equal(source.includes('const goTo'), false)
   assert.equal(source.includes('onClick: () => goTo'), false)
-  assert.equal(source.includes('ArrowRight'), false)
+  assert.ok(source.includes("const back = event.key === 'ArrowLeft' || event.key === 'ArrowUp';"))
   assert.equal(source.includes('fromRatio: here'), true)
   // Taught pages stay on the board (a chalkboard accumulates), but a page only
   // appears once it has actually been spoken: `revealed` is what gates it, so
@@ -487,6 +514,8 @@ test('client manifest and module loader contribution are complete', async () => 
   // workspace's reveal closes this panel atomically; closing it beforehand
   // aborts the new navigation and leaves the Continue button looking dead.
   const openChat = source.slice(source.indexOf('const openChat = React.useCallback'), source.indexOf('const openChatPanel = React.useCallback'))
+  assert.equal(openChat.includes('workspace.openWorkspace(workspaceId'), true)
+  assert.equal(openChat.includes('deliverPromptToSession(ctx, sessionId, prompt)'), true)
   assert.equal(openChat.includes("workspace.startSession(undefined, { prompt, whenDraftExists: 'append' })"), true)
   assert.equal(openChat.includes('selectPanel'), false)
   assert.equal(openChat.includes("t('sessionStartFailed')"), true)
@@ -532,11 +561,81 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(exported.__board.stepWindows(stepDeck.slides[0].steps).at(-1).end, 1)
 })
 
-test('home resumes the lecture from both entries and board voice cache clears on switch/unmount', async () => {
+test('chat entry selects the active workspace and auto-sends the prompt into its session', async () => {
+  const workspaces = {
+    phase: 'ready',
+    items: [
+      { workspaceId: 'w-main', createdAt: '2026-01-01T00:00:00Z', sessionIds: ['s-main'] },
+      { workspaceId: 'w-recent', createdAt: '2026-01-02T00:00:00Z', sessionIds: ['s-other'] },
+    ],
+  }
+  const sessions = {
+    phase: 'ready',
+    byId: {
+      's-main': { id: 's-main', updatedAt: 10, retainedBy: { mainView: 1 } },
+      's-other': { id: 's-other', updatedAt: 100, retainedBy: {} },
+    },
+  }
+  assert.equal(targetWorkspaceId(workspaces, sessions), 'w-main')
+  const noMain = {
+    ...sessions,
+    byId: {
+      's-main': { ...sessions.byId['s-main'], retainedBy: {} },
+      's-other': sessions.byId['s-other'],
+    },
+  }
+  assert.equal(
+    targetWorkspaceId(workspaces, noMain),
+    'w-recent',
+  )
+  assert.equal(
+    targetWorkspaceId({ ...workspaces, phase: 'loading' }, noMain),
+    undefined,
+  )
+
+  const sent = []
+  const ctx = {
+    get: (name) => (name === 'sessions' ? {
+      scope: (id) => ({ get: (service) => (service === 'conversation' ? {
+        send: async (text) => { sent.push([id, text]) },
+      } : undefined) }),
+    } : undefined),
+  }
+  assert.equal(await deliverPromptToSession(ctx, 's-main', '带我做练习并验收'), true)
+  assert.deepEqual(sent, [['s-main', '带我做练习并验收']])
+
+  const drafts = []
+  const failingCtx = {
+    get: (name) => (name === 'sessions' ? {
+      scope: () => ({ get: () => ({
+        send: async () => { throw new Error('refused') },
+        input: { for: () => ({ setDraft: (text) => drafts.push(text) }) },
+      }) }),
+    } : undefined),
+  }
+  assert.equal(await deliverPromptToSession(failingCtx, 's-main', '留在草稿里的提示'), false)
+  assert.deepEqual(drafts, ['留在草稿里的提示'])
+
+  const actions = []
+  const inputCtx = {
+    get: (name) => (name === 'sessions' ? {
+      scope: () => ({ get: () => ({
+        input: { for: () => ({
+          setDraft: (text) => actions.push(['draft', text]),
+          submit: () => actions.push(['submit']),
+        }) },
+      }) }),
+    } : undefined),
+  }
+  assert.equal(await deliverPromptToSession(inputCtx, 's-main', '无发送服务时提交草稿'), true)
+  assert.deepEqual(actions, [['draft', '无发送服务时提交草稿'], ['submit']])
+  assert.equal(await deliverPromptToSession({}, 's-main', 'missing'), false)
+})
+
+test('home resumes the lecture with its last page, offers a point entry, and board voice cache clears on switch/unmount', async () => {
   const source = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
 
-  // Knowledge map "去这一节", home "继续课堂" and "听讲义" all open the
-  // lecture player. Chat is only the fallback when the plan has no lesson.
+  // Knowledge map "去这一节" opens the lecture player.
   const openLessonBody = source.slice(
     source.indexOf('const openLesson = React.useCallback'),
     source.indexOf('const startProbe = React.useCallback'),
@@ -553,14 +652,40 @@ test('home resumes the lecture from both entries and board voice cache clears on
   assert.ok(openSessionBody.includes('openChat(continuePrompt)'), 'continue may fall back to chat only without a lesson')
 
   const zh = JSON.parse(await fs.readFile(new URL('../locale/zh.json', import.meta.url), 'utf8'))
-  assert.equal(zh.panel.continueSimple, '继续课堂', 'continue button must promise a classroom, not a chat')
 
   const homeActions = source.slice(
     source.indexOf("className: 'dlc-homeActions'"),
     source.indexOf("className: 'dlc-homeProgress'"),
   )
-  assert.ok(homeActions.includes("t('continueSimple')"), 'home must render the continue button')
-  assert.ok(homeActions.includes("t('listenLecture')"), 'home must render listen-lecture button')
+  assert.ok(source.includes("t('resumeLecturePage'"), 'home must name the last lecture page when resuming')
+  assert.ok(source.includes("t('listenLecture')"), 'home must fall back to the lecture entry when there is no saved page')
+  assert.ok(homeActions.includes('lectureLabel'), 'home lecture button must use that computed label')
+  assert.ok(homeActions.includes('onClick: onLecture'), 'home lecture button must open the player')
+  assert.ok(homeActions.includes("t('startFromPoint'"), 'home must offer a start-at-current-point entry')
+  assert.ok(source.includes('readLectureResume(data.subject, lesson.id)'), 'home must read the saved lecture page for the current lesson')
+  assert.ok(source.includes('onLearnPoint: openLearnPoint'), 'home must receive the point entry handler')
+  assert.ok(source.includes("openChat(t('pointPrompt'"), 'the point entry must ask the coach to start at that point')
+  assert.ok(zh.panel.resumeLecturePage.includes('{page}'), 'resume label must show the page number')
+  assert.ok(zh.panel.startFromPoint.includes('{index}'), 'point entry must show the point number')
+  assert.equal(homeActions.includes("t('continueSimple')"), false, 'home must not use the ambiguous continue-classroom label')
+  assert.ok(homeActions.includes("t('viewPlan')"), 'home secondary action must open the plan')
+
+  const zhPanel = zh.panel
+  assert.ok(zhPanel.homeProgressSummary.includes('{points}'), 'home must name learned points beside lessons')
+  assert.ok(zhPanel.mapLegendNote && zhPanel.mapLegendVerified, 'knowledge map must explain learned vs verified')
+  assert.ok(source.includes("className: 'dlc-mapLegend'"), 'knowledge map must render the legend')
+  assert.equal(zhPanel.courseProgress, '学习点进度', 'the ring must label its ratio as learning-point progress')
+  assert.equal(zhPanel.lessonProgress, '小节进度', 'plans without points must use a lesson-progress label')
+  assert.ok(zhPanel.homeProgressSummary.startsWith('已学 {points} / {pointTotal} 学习点'), 'learned points must come before completed lessons')
+  assert.ok(zhPanel.homeProgressSummary.includes('已完成 {done} / {total} 小节'), 'completed lessons must be named explicitly')
+  assert.ok(zhPanel.pointsCompleted.includes('已学'), 'current-lesson points must say learned, not completed')
+  assert.ok(zhPanel.stageLessonCount.startsWith('已完成'), 'lesson counts must say completed')
+  assert.ok(zhPanel.planBudgetDetails.includes('计划投入'), 'plan rhythm must label the time as planned time')
+  assert.ok(zhPanel.planBudgetDetails.includes('学习记录'), 'plan rhythm must separate active days from planned time')
+  assert.ok(zhPanel.routeProgressSummary.includes('学习点进度'), 'route chips must explain what the percentage measures')
+  assert.ok(source.includes("t('planBudgetDetails'"), 'home must use the explicit planned-time sentence')
+  assert.ok(source.includes("progress.pointsTotal > 0 ? 'courseProgress' : 'lessonProgress'"), 'home must switch progress labels when there are no points')
+  assert.ok(source.includes("t('routeProgressSummary'"), 'plan route chips must show the named progress summary')
 
   // Board voice cache must isolate keys by lesson and revoke Object URLs on
   // lesson switch and player unmount to prevent cross-lesson audio leaks.
@@ -918,4 +1043,120 @@ test('client P1 fixes: mastery>=1 filtering, map due filter & details, 404 progr
   assert.ok(source.includes('dlc-reviewGroups'), 'LearningNotes must render gaps and held independently')
   assert.ok(source.includes("entry.slideIndex === targetIndex && entry.answer?.scope === 'in'"), 'askQuestion must include in-scope follow-up history from the current slide')
   assert.ok(source.includes('...(position.practice ? { practice: position.practice } : {})'), 'PLAY_ROUTE payload must include submitted practice outcome')
+})
+
+test('topbar subject picker shows the full name on wide screens and keeps the full text accessible', async () => {
+  const source = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+  assert.ok(source.includes('.dlc-subject{max-width:min(460px,34vw)'), 'wide-screen subject picker must have room for the full plan name')
+  assert.ok(source.includes("title: activeSubject ? `${lessonMark(activeSubject.subject)} · ${activeSubject.title}` : undefined"), 'subject picker must expose the full name as a hover title')
+  assert.ok(source.includes("'aria-label': activeSubject ? `${t('studyData')} · ${lessonMark(activeSubject.subject)} · ${activeSubject.title}` : t('studyData')"), 'subject picker must expose the full name to assistive technology')
+})
+
+test('home consolidation uses real due reviews, failed acceptance, learned points and mistakes', async () => {
+  const source = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+  let definition
+  vm.runInNewContext(source, { console, window: { __ModuleLoader__: { load(value) { definition = value } } } }, { filename: 'client.js' })
+  const ui = definition.factory(() => ({ createElement: () => null })).__ui
+  const nowMs = Date.parse('2026-12-14T12:00:00.000Z')
+  const plan = {
+    stages: [{
+      id: 's1', title: '阶段一', lessons: [
+        {
+          id: 'l1', title: '极限', status: 'learning', points: ['定义', '性质'], learnedPoints: [1, 2],
+          acceptance: { command: 'npm test' }, lastVerify: { pass: false },
+          review: {
+            1: { mastery: 0.5, nextReviewAt: '2026-12-13T12:00:00.000Z', reviewCount: 2 },
+            2: { mastery: 1, nextReviewAt: '2026-12-01T12:00:00.000Z', reviewCount: 4 },
+          },
+        },
+        {
+          id: 'l2', title: '连续', status: 'done', points: ['定义'], learnedPoints: [1],
+          acceptance: { command: 'npm test' }, lastVerify: { pass: true }, review: {},
+        },
+        { id: 'l3', title: '导数', status: 'learning', points: ['定义'], learnedPoints: [1], review: {} },
+      ],
+    }],
+    goal: { baseline: { gaps: ['baseline gap should not drive consolidation'] } },
+  }
+  const data = {
+    mistakes: [
+      { event: 'mistake', text: 'older mistake' },
+      { kind: 'mistake', text: 'recent mistake' },
+      { event: 'note', text: 'not a mistake' },
+    ],
+    journal: [{ event: 'note', text: 'chat note' }],
+  }
+  const result = ui.homeConsolidation(data, plan, nowMs)
+  assert.equal(result.dueCount, 1)
+  assert.equal(result.dueReview[0].lessonId, 'l1')
+  assert.equal(result.dueReview[0].point, 1)
+  assert.equal(result.failedCount, 1)
+  assert.equal(result.pendingPoints, 3)
+  assert.equal(result.mistakeCount, 2)
+  assert.equal(result.latestMistakeText, 'recent mistake')
+})
+
+test('lecture progress shows page, step and page audio progress exactly once', async () => {
+  const source = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+  assert.ok(source.includes("t('boardStepOfPage'"), 'dock should label the step as page-local')
+  assert.ok(source.includes("t('boardDuration'"), 'dock meta should show duration only')
+  assert.ok(source.includes("h('strong', null, currentSlide.title)"), 'dock should show the slide title instead of repeating the learning-point counter')
+  assert.equal(source.includes("h('div', { className: 'dlc-dockMeta' }, h('span', null, `${index + 1} / ${total}`)"), false, 'page counter must not repeat in dock meta')
+  assert.equal(source.includes("boardStepOf', { step: (boardCursor ?? -1) + 1, total: pageState?.steps?.length || 1 })} · ${boardAudio"), false, 'canvas status pill must not repeat the step counter')
+  assert.ok(source.includes("t('boardPagePercent'"), 'page-local audio progress must be labelled')
+
+  for (const file of ['zh.json', 'en.json']) {
+    const locale = JSON.parse(await fs.readFile(new URL(`../locale/${file}`, import.meta.url), 'utf8')).panel
+    for (const key of ['boardStepOfPage', 'boardPagePercent', 'boardDuration', 'boardPage']) {
+      assert.equal(typeof locale[key], 'string', `${file} must define ${key}`)
+    }
+  }
+})
+
+test('panel responds to its own width inside DSH instead of window media queries', async () => {
+  const source = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+  assert.ok(source.includes('.dlc-panel{container-type:inline-size;container-name:dlcpanel}'), 'panel must be a size container')
+  assert.ok(source.includes('@container dlcpanel (max-width:1180px)'), 'topbar must compact when the DSH panel is narrow')
+  assert.ok(source.includes('@container dlcpanel (max-width:900px)'), 'panel must switch to menu navigation when very narrow')
+  assert.ok(source.includes('@container dlcpanel (max-width:760px)'), 'home hero must stack at narrow panel width')
+  assert.ok(source.includes('.dlc-subject{max-width:400px}'), 'container rules must give the subject select enough width to show the full name')
+  assert.ok(source.includes('.dlc-pageHeading{grid-template-columns:1fr;gap:20px;align-items:start}'), 'plan heading must stack instead of squeezing its title')
+  assert.equal(
+    source.includes('grid-template-columns:minmax(0,1.35fr) minmax(240px,.75fr);padding:28px 28px;gap:20px'),
+    true,
+    'home hero keeps two columns at the 900-1180px container range',
+  )
+  const container1180 = source.slice(source.indexOf('@container dlcpanel (max-width:1180px)'), source.indexOf('@container dlcpanel (max-width:900px)'))
+  const container900 = source.slice(source.indexOf('@container dlcpanel (max-width:900px)'), source.indexOf('@container dlcpanel (max-width:760px)'))
+  assert.equal(container1180.includes('.dlc-mapBaseline'), false, 'knowledge-map baseline must not claim the full row while the hero is still horizontal')
+  assert.ok(container900.includes('.dlc-mapPage .dlc-mapHero{flex-direction:column;padding:22px 24px;gap:18px}'), 'knowledge-map hero must stack below 900px')
+  assert.ok(container900.includes('.dlc-mapPage .dlc-mapBaseline{width:100%;max-width:none}'), 'stacked knowledge-map baseline must fill the column below 900px')
+})
+
+test('lecture status announcements and shortcuts are discoverable without flooding screen readers', async () => {
+  const page = await fs.readFile(new URL('../lib/client/pages/lecture.js', import.meta.url), 'utf8')
+  const built = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+  assert.ok(page.includes("className: 'dlc-srOnly', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true'"), 'only the step/state sentence should be announced')
+  assert.ok(page.includes("'aria-hidden': 'true'"), 'the fast-changing percentage must stay out of the live region')
+  assert.ok(page.includes("'aria-controls': 'dlc-shortcut-help'"), 'shortcut button must point at its help panel')
+  assert.ok(page.includes("'aria-expanded': shortcutOpen ? 'true' : 'false'"), 'shortcut button must expose its open state')
+  assert.ok(page.includes("className: 'dlc-shortcutPanel'"), 'shortcut help must have a visible panel')
+  assert.ok(page.includes("if (shortcutOpen) { setShortcutOpen(false); return; }"), 'Escape must close shortcut help first')
+  assert.ok(page.includes("if (outlineOpen || askOpen || shortcutOpen) return;"), 'help panel must pause playback shortcuts')
+  assert.ok(page.includes('const boardStatusText = boardMode'), 'status text must be shared by the visible pill and the live region')
+  assert.ok(built.includes('.dlc-srOnly{position:absolute!important'), 'the live-only region must use the sr-only style')
+  assert.ok(built.includes('.dlc-panel *,.dlc-settingsPage *{animation-duration:.001ms!important'), 'reduced motion must cover panel animations, including ink marks')
+
+  for (const file of ['zh.json', 'en.json']) {
+    const locale = JSON.parse(await fs.readFile(new URL(`../locale/${file}`, import.meta.url), 'utf8')).panel
+    for (const key of ['boardShortcuts', 'shortcutPlayKey', 'shortcutPlay', 'shortcutStepKey', 'shortcutStep', 'shortcutFollowKey', 'shortcutFollow', 'shortcutEscapeKey', 'shortcutEscape']) {
+      assert.equal(typeof locale[key], 'string', `${file} must define ${key}`)
+    }
+  }
+})
+
+test('chat handoff helpers are included in the built client bundle', async () => {
+  const built = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+  assert.ok(built.includes('function targetWorkspaceId('), 'targetWorkspaceId must be in the browser bundle')
+  assert.ok(built.includes('function deliverPromptToSession('), 'deliverPromptToSession must be in the browser bundle')
 })

@@ -24,6 +24,7 @@ export const CLIENT_MODULES = [
   'lib/client/classroom.js',
   'lib/client/components.js',
   'lib/client/board.js',
+  'lib/client/session-target.js',
   'lib/client/pages/home.js',
   'lib/client/pages/plan.js',
   'lib/client/pages/map.js',
