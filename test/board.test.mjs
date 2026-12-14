@@ -9,8 +9,19 @@ import { normalizeLecture, saveLecture } from '../lib/lecture.js'
 import { normalizePlan, savePlan } from '../lib/store.js'
 
 // One board, one problem: these tests pin the protocol the board classroom
-// relies on — steps, cumulative code lines, figure frames and emphasis are
-// validated at save time so the player never has to guess.
+// relies on — steps, cumulative code lines, figure frames and text-anchored
+// marks are validated at save time so the player never has to guess.
+
+const PLAIN_STEPS = [
+  { say: '先看这一页的重点。' },
+  { say: '再看它背后的原因。' },
+  { say: '然后用一个例子验证。' },
+  { say: '最后记住这个结论。' },
+]
+
+function plainSteps(overrides = {}) {
+  return PLAIN_STEPS.map((step, index) => ({ ...step, ...(overrides[index] || {}) }))
+}
 
 function boardSlide(overrides = {}) {
   return {
@@ -20,13 +31,14 @@ function boardSlide(overrides = {}) {
     covers: [1],
     code: { lang: 'java', code: 'int a = 1;\nint b = a;\nb = 2;' },
     steps: [
-      { say: '先看这两个变量。', write: 'a 和 b 各占一块内存', codeLines: [1] },
+      { say: '先看这两个变量。', codeLines: [1] },
       {
-        say: '把 a 交给 b。',
-        write: 'b = a 复制的是值',
+        say: '把 a 交给 b 时复制的是值。',
         codeLines: [2],
-        emphasis: { text: '复制的是值', style: 'underline' },
+        marks: [{ text: '复制的是值', style: 'underline' }],
       },
+      { say: '所以改 b 不会影响 a。', codeLines: [3] },
+      { say: '这就是值传递。' },
     ],
     ...overrides,
   }
@@ -43,7 +55,7 @@ const MEMORY_FIGURE = {
   frames: [{ show: ['a1'] }, { show: ['a1'], focus: 'a1' }],
 }
 
-test('a board deck keeps its steps, cumulative code lines and emphasis', () => {
+test('a board deck keeps its steps, cumulative code lines and marks', () => {
   const deck = normalizeLecture(boardDeck())
   assert.equal(deck.version, 2)
   assert.equal(deck.presentation, 'board')
@@ -53,28 +65,46 @@ test('a board deck keeps its steps, cumulative code lines and emphasis', () => {
   assert.equal(slide.steps[1].id, 'st2')
   assert.deepEqual(slide.steps[0].codeLines, [1])
   assert.deepEqual(slide.steps[1].codeLines, [2])
-  assert.deepEqual(slide.steps[1].emphasis, { text: '复制的是值', style: 'underline' })
-  assert.equal(slide.narration, '先看这两个变量。把 a 交给 b。')
-  assert.equal(slide.body, 'a 和 b 各占一块内存\n\nb = a 复制的是值')
+  assert.deepEqual(slide.steps[1].marks, [{ text: '复制的是值', style: 'underline' }])
+  assert.equal(slide.steps[0].write, undefined)
+  assert.equal(slide.steps[0].emphasis, undefined)
+  assert.equal(
+    slide.narration,
+    '先看这两个变量。把 a 交给 b 时复制的是值。所以改 b 不会影响 a。这就是值传递。',
+  )
+  assert.equal(
+    slide.body,
+    '先看这两个变量。\n\n把 a 交给 b 时复制的是值。\n\n所以改 b 不会影响 a。\n\n这就是值传递。',
+  )
 })
 
-test('a board page must declare covers and at least one step', () => {
+test('a board page must declare covers and 4-8 steps', () => {
   assert.throws(() => normalizeLecture(boardDeck(boardSlide({ covers: [] }))), /covers 必填/)
-  assert.throws(() => normalizeLecture(boardDeck(boardSlide({ steps: [] }))), /steps 至少要有一句/)
+  assert.throws(() => normalizeLecture(boardDeck(boardSlide({ steps: [] }))), /steps 要有 4-8 步/)
+  assert.throws(() => normalizeLecture(boardDeck(boardSlide({ steps: plainSteps().slice(0, 3) }))), /steps 要有 4-8 步/)
+  assert.throws(
+    () => normalizeLecture(boardDeck(boardSlide({ steps: [...plainSteps(), ...plainSteps(), { say: '多出来的第九句。' }] }))),
+    /steps 要有 4-8 步/,
+  )
 })
 
 test('codeLines must be ascending, unique, inside the code, and follow code', () => {
   const withLines = (lines) => boardSlide({
     steps: [
-      { say: '先看这两个变量。', write: '一块内存', codeLines: [1] },
-      { say: '把 a 交给 b。', write: '复制值', codeLines: lines },
+      { say: '先看这两个变量。', codeLines: [1] },
+      { say: '把 a 交给 b。', codeLines: [2] },
+      { say: '再看第三行。', codeLines: lines },
+      { say: '最后记住结论。' },
     ],
   })
   assert.throws(() => normalizeLecture(boardDeck(withLines([1]))), /重复画了前面已经写过的第 1 行/)
   assert.throws(() => normalizeLecture(boardDeck(withLines([3, 2]))), /从小到大排列/)
   assert.throws(() => normalizeLecture(boardDeck(withLines([9]))), /超出了代码的 3 行/)
   assert.throws(
-    () => normalizeLecture(boardDeck(boardSlide({ code: null, steps: [{ say: '看这里。', write: '一', codeLines: [1] }] }))),
+    () => normalizeLecture(boardDeck(boardSlide({
+      code: null,
+      steps: plainSteps({ 0: { codeLines: [1] } }),
+    }))),
     /需要这一页有 code/,
   )
 })
@@ -86,73 +116,122 @@ test('figureFrame needs a figure, stays in range, and a multi-frame figure must 
     figure,
   })
   assert.throws(
-    () => normalizeLecture(boardDeck(withFigure([{ say: '看这里。', write: '一', figureFrame: 0 }], null))),
+    () => normalizeLecture(boardDeck(withFigure(plainSteps({ 0: { figureFrame: 0 } }), null))),
     /需要这一页有 figure/,
   )
   assert.throws(
-    () => normalizeLecture(boardDeck(withFigure([{ say: '看这里。', write: '一' }]))),
+    () => normalizeLecture(boardDeck(withFigure(plainSteps()))),
     /第一步必须用 figureFrame 指定从哪一帧开始/,
   )
   assert.throws(
-    () => normalizeLecture(boardDeck(withFigure([{ say: '看这里。', write: '一', figureFrame: 5 }]))),
+    () => normalizeLecture(boardDeck(withFigure(plainSteps({ 0: { figureFrame: 5 } })))),
     /只有 2 帧/,
   )
   const ok = normalizeLecture(boardDeck(withFigure([
-    { say: '先看结构。', write: '两个变量', figureFrame: 0 },
-    { say: '圈住 a。', write: 'a 指向 1', figureFrame: 1 },
+    { say: '先看结构。', figureFrame: 0 },
+    { say: '圈住 a。', figureFrame: 1 },
+    { say: '再看 b 的指向。', figureFrame: 1 },
+    { say: '最后比较两者。' },
   ])))
   assert.equal(ok.slides[0].steps[0].figureFrame, 0)
   assert.equal(ok.slides[0].steps[1].figureFrame, 1)
 })
 
-test('emphasis must match exactly one phrase on the board', () => {
-  const withEmphasis = (emphasis, writes = ['b = a 复制的是值']) => boardSlide({
+test('marks must match exactly one phrase in this step\'s say', () => {
+  const withMarks = (marks, says = ['b = a 复制的是值，'], markStep = 0) => boardSlide({
     code: null,
-    steps: writes.map((write, index) => ({
-      say: '这一步说一句。',
-      write,
-      ...(index === writes.length - 1 ? { emphasis } : {}),
-    })),
+    steps: plainSteps(Object.fromEntries(says.map((say, index) => [index, { say }])))
+      .map((step, index) => (index === markStep ? { ...step, marks } : step)),
   })
   assert.throws(
-    () => normalizeLecture(boardDeck(withEmphasis({ text: '没写过的句子' }))),
-    /还没出现在这一步或前面步骤的 write 里/,
+    () => normalizeLecture(boardDeck(withMarks([{ text: '没写过的句子' }]))),
+    /必须逐字出现在这一步的 say 里/,
   )
   assert.throws(
-    () => normalizeLecture(boardDeck(withEmphasis({ text: '复制的是值' }, ['复制的是值', '复制的是值']))),
+    () => normalizeLecture(boardDeck(withMarks([{ text: '复制的是值' }], ['复制的是值，复制的是值。']))),
     /出现了 2 次/,
   )
   assert.throws(
-    () => normalizeLecture(boardDeck(withEmphasis({ text: '复制的是值', style: 'strike' }))),
-    /underline \/ circle \/ box/,
+    () => normalizeLecture(boardDeck(withMarks([{ text: '复制的是值', style: 'strike' }]))),
+    /underline \/ circle \/ highlight/,
   )
-  // A phrase written two steps ago is still on the board, so it can be marked.
-  const deck = normalizeLecture(boardDeck(withEmphasis({ text: '复制的是值', style: 'box' }, ['复制的是值', '所以 a 还是 1'])))
-  assert.deepEqual(deck.slides[0].steps[1].emphasis, { text: '复制的是值', style: 'box' })
+  // A mark belongs to its own step: an earlier step's text is not on this step's line.
+  assert.throws(
+    () => normalizeLecture(boardDeck(withMarks(
+      [{ text: '复制的是值', style: 'highlight' }],
+      ['复制的是值。', '所以 a 还是 1。'],
+      1,
+    ))),
+    /必须逐字出现在这一步的 say 里/,
+  )
+  // Overlapping text is rejected; a highlighted phrase cannot also be underlined inside.
+  assert.throws(
+    () => normalizeLecture(boardDeck(withMarks([
+      { text: '复制的是值', style: 'highlight' },
+      { text: '复制', style: 'underline' },
+    ], ['b = a 复制的是值。']))),
+    /不能重叠或嵌套/,
+  )
+  const deck = normalizeLecture(boardDeck(withMarks([
+    { text: '复制的是值', style: 'highlight' },
+    { text: 'b = a', style: 'circle' },
+  ], ['b = a 复制的是值。'])))
+  assert.deepEqual(deck.slides[0].steps[0].marks, [
+    { text: 'b = a', style: 'circle' },
+    { text: '复制的是值', style: 'highlight' },
+  ])
+  const single = normalizeLecture(boardDeck(boardSlide({
+    code: null,
+    steps: plainSteps({ 0: { say: '整句都是重点就整句标一次。', marks: [{ text: '整句都是重点就整句标一次', style: 'highlight' }] } }),
+  })))
+  assert.equal(single.slides[0].steps[0].marks.length, 1)
 })
 
-test('a step that draws nothing is rejected', () => {
+test('board steps reject the removed write and emphasis fields', () => {
   assert.throws(
     () => normalizeLecture(boardDeck(boardSlide({
       code: null,
-      steps: [{ say: '这一步只说一句。', write: '' }],
+      steps: plainSteps({ 0: { write: '旧板书' } }),
     }))),
-    /这一笔是空的/,
+    /已移除的 write\/emphasis/,
+  )
+  assert.throws(
+    () => normalizeLecture(boardDeck(boardSlide({
+      code: null,
+      steps: plainSteps({ 0: { emphasis: { text: '重点' } } }),
+    }))),
+    /已移除的 write\/emphasis/,
   )
 })
 
-test('board budgets: one say under 400 chars, one write under 120', () => {
+test('board pages reject page-level highlight in favor of step marks', () => {
+  assert.throws(
+    () => normalizeLecture(boardDeck(boardSlide({ highlight: '值传递' }))),
+    /highlight 只能用于旧讲义页/,
+  )
+})
+
+test('board budgets: one say under 90 chars and exactly one sentence', () => {
   assert.throws(
     () => normalizeLecture(boardDeck(boardSlide({
-      steps: [{ say: '长'.repeat(401), write: '一' }],
+      code: null,
+      steps: plainSteps({ 0: { say: '长'.repeat(91) } }),
     }))),
     /say 太长/,
   )
   assert.throws(
     () => normalizeLecture(boardDeck(boardSlide({
-      steps: [{ say: '一句话。', write: '长'.repeat(121) }],
+      code: null,
+      steps: plainSteps({ 0: { say: '第一句。第二句。' } }),
     }))),
-    /write 太长/,
+    /必须是单句/,
+  )
+  assert.throws(
+    () => normalizeLecture(boardDeck(boardSlide({
+      code: null,
+      steps: plainSteps({ 0: { say: '第一行\n第二行。' } }),
+    }))),
+    /不能换行/,
   )
 })
 
@@ -166,7 +245,7 @@ test('a board deck may set its shape once and pages inherit it', () => {
       id: 's1',
       title: '一',
       covers: [1],
-      steps: [{ say: '一句话。', write: '一' }],
+      steps: plainSteps(),
     }],
   })
   assert.equal(deck.slides[0].presentation, 'board')
@@ -235,7 +314,7 @@ test('a board deck lays steps and code on the same board', async () => {
   const client = await loadClient()
   const deck = normalizeLecture(boardDeck(boardSlide({
     figure: MEMORY_FIGURE,
-    steps: [{ ...boardSlide().steps[0], figureFrame: 0 }, boardSlide().steps[1]],
+    steps: plainSteps({ 0: { figureFrame: 0 }, 1: { codeLines: [2] } }),
   })))
   const board = client.__board.buildBoard(deck)
   const ids = board.nodes.map((node) => node.id)
@@ -248,7 +327,7 @@ test('a board deck lays steps and code on the same board', async () => {
   assert.equal(code.lang, 'java')
 })
 
-test('boardStateAt derives code lines and emphasis from the cursor', async () => {
+test('boardStateAt derives code lines and marks from the cursor', async () => {
   const client = await loadClient()
   const { boardStateAt } = client.__board
   const slide = normalizeLecture(boardDeck()).slides[0]
@@ -256,23 +335,24 @@ test('boardStateAt derives code lines and emphasis from the cursor', async () =>
   const first = boardStateAt(slide, 0)
   assert.deepEqual([...first.codeLines], [1])
   assert.equal(first.done, false)
-  assert.equal(first.emphasis, null, 'the first step has no emphasis')
+  assert.deepEqual(first.marks, [], 'the first step has no marks')
   const second = boardStateAt(slide, 1)
   assert.deepEqual([...second.codeLines], [1, 2], 'code lines accumulate')
-  assert.equal(second.done, true)
-  assert.deepEqual({ ...second.emphasis }, { text: '复制的是值', style: 'underline' })
+  assert.equal(second.done, false)
+  assert.deepEqual(second.marks, [{ text: '复制的是值', style: 'underline' }])
+  const finished = boardStateAt(slide, 3)
+  assert.equal(finished.done, true)
+  assert.deepEqual([...finished.codeLines], [1, 2, 3])
   // A step that does not name a frame inherits the previous one, so a diagram
   // does not snap back to frame 0 in the middle of a walk.
   const framed = normalizeLecture(boardDeck(boardSlide({
     figure: { ...MEMORY_FIGURE, frames: [{ show: ['a1'] }, { show: ['a1'], focus: 'a1' }] },
     code: undefined,
-    steps: [
-      { say: '第一步', write: '先看这块内存', figureFrame: 0 },
-      { say: '第二步', write: '再标出位置' },
-    ],
+    steps: plainSteps({ 0: { figureFrame: 0 }, 1: { figureFrame: 1 } }),
   }))).slides[0]
   assert.equal(boardStateAt(framed, 0).figureFrame, 0)
-  assert.equal(boardStateAt(framed, 1).figureFrame, 0, 'frame carries over until a step names another')
+  assert.equal(boardStateAt(framed, 1).figureFrame, 1)
+  assert.equal(boardStateAt(framed, 2).figureFrame, 1, 'frame carries over until a step names another')
 })
 
 test('boardNodeIds reveals one step at a time and the practice only at the end', async () => {
@@ -282,7 +362,12 @@ test('boardNodeIds reveals one step at a time and the practice only at the end',
   const deck = normalizeLecture(boardDeck(boardSlide({
     practice,
     figure: MEMORY_FIGURE,
-    steps: [{ ...boardSlide().steps[0], figureFrame: 0 }, boardSlide().steps[1]],
+    steps: plainSteps({
+      0: { figureFrame: 0 },
+      1: { codeLines: [1] },
+      2: { codeLines: [2] },
+      3: { codeLines: [3] },
+    }),
   })))
   const board = client.__board.buildBoard(deck)
   const first = boardNodeIds(board, deck, 0, 0)
@@ -291,8 +376,9 @@ test('boardNodeIds reveals one step at a time and the practice only at the end',
   assert.ok(!first.has('s1:step-2'), 'later steps stay off the board')
   assert.ok(!first.has('s1:practice'), 'the practice waits for the page to be done')
   assert.ok(first.has('s1:figure'), 'the figure shows once the first step is written')
-  const all = boardNodeIds(board, deck, 0, 1)
+  const all = boardNodeIds(board, deck, 0, 3)
   assert.ok(all.has('s1:step-2'))
+  assert.ok(all.has('s1:step-4'))
   assert.ok(all.has('s1:code'), 'the code is on the board once its lines are named')
   assert.ok(all.has('s1:practice'), 'the practice appears when the walk is complete')
   assert.ok(all.has('s1:figure'))
@@ -305,13 +391,14 @@ test('a finished board page keeps its writing when the next page starts', async 
     id: 'a',
     figure: MEMORY_FIGURE,
     practice: { question: 'b 会变成几？', options: ['1', '2'], answer: '1', explanation: '复制的是值' },
-    steps: [
-      { say: '第一步', write: '先看这两个变量', codeLines: [1], figureFrame: 1 },
-      { say: '第二步', write: 'b = a 复制的是值', codeLines: [2] },
-    ],
+    steps: plainSteps({
+      0: { say: '先看这两个变量。', codeLines: [1], figureFrame: 1 },
+      1: { say: 'b = a 复制的是值。', codeLines: [2] },
+      2: { say: '所以改 b 不会影响 a。', codeLines: [3] },
+    }),
   })
   const ahead = {
-    ...boardSlide({ id: 'b', steps: [{ say: '下一块板', write: '同一个桶' }] }),
+    ...boardSlide({ id: 'b', steps: plainSteps() }),
     code: undefined,
     figure: undefined,
   }
@@ -324,8 +411,10 @@ test('a finished board page keeps its writing when the next page starts', async 
   // content it was just taught: Number.isInteger(Infinity) is false, and the old
   // guard turned the sentinel into -1 (an empty board).
   const settled = boardStateAt(deck.slides[0], Infinity)
-  assert.deepEqual(settled.shown.map((step) => step.write), ['先看这两个变量', 'b = a 复制的是值'])
-  assert.deepEqual([...settled.codeLines], [1, 2], 'a finished page keeps every code line it revealed')
+  assert.deepEqual(settled.shown.map((step) => step.say), [
+    '先看这两个变量。', 'b = a 复制的是值。', '所以改 b 不会影响 a。', '最后记住这个结论。',
+  ])
+  assert.deepEqual([...settled.codeLines], [1, 2, 3], 'a finished page keeps every code line it revealed')
   assert.equal(settled.figureFrame, 1, 'and the last frame its steps named')
   assert.equal(settled.done, true)
   assert.equal(boardStateAt(deck.slides[0], -1).shown.length, 0, 'a fresh page is still an empty board')
@@ -356,31 +445,39 @@ test('the board only shows pages the learner has reached', async () => {
   assert.deepEqual(client.__board.boardSheetsAt(sheets, 2).map((sheet) => sheet.slideIndex), [0, 1, 2])
 })
 
-test('each board page reserves a voice strip below the written lines', async () => {
+test('the spoken sentence is the board text, not a detached voice strip', async () => {
   const client = await loadClient()
   const deck = normalizeLecture(boardDeck())
   const board = client.__board.buildBoard(deck)
   const sheet = board.sheets[0]
-  assert.ok(sheet.speech, 'a teaching page has a place for the spoken line')
-  const written = board.nodes.filter((node) => node.slideIndex === 0)
-  const lastBottom = Math.max(...written.map((node) => node.y + node.h))
-  assert.ok(sheet.speech.y >= lastBottom + 12, 'the voice strip never writes over a step')
-  assert.ok(
-    sheet.speech.y + sheet.speech.h <= sheet.y + sheet.h - 34,
-    'the voice strip stays above the sheet footer',
+  assert.equal(sheet.speech, undefined, 'no separate voice strip is laid out')
+  const steps = board.nodes.filter((node) => node.kind === 'step')
+  assert.equal(steps.length, 4)
+  assert.deepEqual(
+    Array.from(steps, (node) => String(node.text)),
+    Array.from(deck.slides[0].steps, (step) => String(step.say)),
   )
-  assert.ok(sheet.speech.w > 700, 'the strip uses the paper width, like a spoken line')
+  assert.deepEqual(
+    Array.from(steps[1].marks, (mark) => ({ text: String(mark.text), style: String(mark.style) })),
+    [{ text: '复制的是值', style: 'underline' }],
+  )
+  assert.ok(
+    steps.every((node) => node.y + node.h <= sheet.y + sheet.h - 8),
+    'every spoken line stays on the paper',
+  )
 })
 
-test('a longer spoken sentence gets a taller voice strip', async () => {
+test('a longer spoken sentence gets a taller board node', async () => {
   const client = await loadClient()
   const withSay = (say) => normalizeLecture(boardDeck(boardSlide({
     code: null,
-    steps: [{ say, write: '只看这一行' }],
+    steps: plainSteps({ 0: { say } }),
   })))
-  const short = client.__board.buildBoard(withSay('先看。')).sheets[0].speech
-  const long = client.__board.buildBoard(withSay('先看这一行。'.repeat(40))).sheets[0].speech
-  assert.ok(long.h > short.h + 40, 'the strip grows with the sentence instead of clipping it')
+  const heightAt = (say) => client.__board.buildBoard(withSay(say)).nodes
+    .find((node) => node.id === 's1:step-1').h
+  const short = heightAt('先看。')
+  const long = heightAt(`${'先看这一行文字，再看下一行文字，'.repeat(5)}。`)
+  assert.ok(long > short + 20, `the node grows with the sentence instead of clipping it (${short} -> ${long})`)
 })
 
 test('code and practice sit side by side with a gutter that padding cannot eat', async () => {
@@ -439,10 +536,10 @@ test('buildBoard arranges 2+ slides in a 2-column wrapping grid without row over
     ...boardSlide({
       id: `s${index + 1}`,
       title: `第 ${index + 1} 块板`,
-      steps: [
-        { say: '这一步讲一个点。', write: `第 ${index + 1} 块第一步`, codeLines: [1] },
-        { say: '这一步再讲一点。', write: `第 ${index + 1} 块第二步`, codeLines: [2] },
-      ],
+      steps: plainSteps({
+        0: { say: `第 ${index + 1} 块第一步讲一个点。`, codeLines: [1] },
+        1: { say: `第 ${index + 1} 块第二步再讲一点。`, codeLines: [2] },
+      }),
     }),
   }))
   const deck = normalizeLecture({ subject: 'vue', lessonId: 'l1', title: '网格板书', presentation: 'board', slides })
@@ -534,7 +631,6 @@ const WIDE_CODE = ['int[] arr = new int[4];', 'int top = 0;', 'arr[top++] = 1;',
 function wideSteps(count, withCode = true) {
   return Array.from({ length: count }, (_, index) => ({
     say: `第 ${index + 1} 步解释一下这里发生了什么，这一句口播大概会有三十到四十个字。`,
-    write: `第 ${index + 1} 步写在板上的短句`,
     ...(withCode ? { codeLines: [index + 1] } : {}),
   }))
 }
@@ -570,7 +666,7 @@ function wideDeck() {
         steps: wideSteps(4).map((step, index) => ({ ...step, figureFrame: index < 2 ? 0 : 1 })),
       }),
       page('s3', '为什么用 top 而不是 size', { steps: wideSteps(4, false) }),
-      page('s4', '练习：这一行的 top 是多少', { code: { lang: 'java', code: WIDE_CODE }, steps: wideSteps(3), practice: WIDE_PRACTICE }),
+      page('s4', '练习：这一行的 top 是多少', { code: { lang: 'java', code: WIDE_CODE }, steps: wideSteps(4), practice: WIDE_PRACTICE }),
     ],
   }
 }
@@ -634,13 +730,8 @@ test('a wide page keeps every node on the paper and out of its neighbours', asyn
       assert.ok(node.x + node.w <= sheet.x + sheet.w - 8, `${node.id} ends inside the paper`)
       assert.ok(node.y + node.h <= sheet.y + sheet.h - 8, `${node.id} stays above the sheet footer`)
     }
-    // The spoken line is a reserved strip: nothing may be written under it.
-    if (sheet.speech) {
-      assert.ok(sheet.speech.w > 700, 'the strip uses the paper width')
-      for (const node of nodes) {
-        assert.equal(node.y < sheet.speech.y && node.y + node.h > sheet.speech.y, false, `${node.id} collides with the voice strip`)
-      }
-    }
+    // There is no detached voice strip: the spoken sentence itself is a board node.
+    assert.equal(sheet.speech, undefined)
   }
 })
 
@@ -768,10 +859,11 @@ test('the practice card reserves the room its reply needs', async () => {
   assert.equal(practiceNodeHeight(small, 380), 304, 'a short card keeps the 304 floor')
 })
 
-test('a tall code-and-prompt page keeps the prompt clear of the voice strip', async () => {
+test('a tall code-and-prompt page keeps the prompt inside the paper', async () => {
   const client = await loadClient()
   const slide = boardSlide({
     code: { lang: 'ts', code: 'const age: number = "18";\nconsole.log(age);' },
+    steps: plainSteps({ 0: { codeLines: [1] }, 1: { codeLines: [2] } }),
     practice: {
       question: 'const age: number = "18"; 运行 node check.mjs 会怎样?',
       options: ['正常通过，输出 18', '类型检查报错', '自动把字符串转成数字'],
@@ -789,5 +881,8 @@ test('a tall code-and-prompt page keeps the prompt clear of the voice strip', as
   assert.equal(practice.w, 380)
   // The reply lives inside this box: it must not be a 300px strip.
   assert.ok(practice.h >= 380, `the prompt box must fit its reply, got ${practice.h}`)
-  assert.ok(sheet.speech.y >= practice.y + practice.h, 'the voice strip starts below the prompt')
+  assert.ok(
+    practice.y + practice.h <= sheet.y + sheet.h - 8,
+    `the prompt stays above the sheet footer (${practice.y + practice.h} <= ${sheet.y + sheet.h - 8})`,
+  )
 })

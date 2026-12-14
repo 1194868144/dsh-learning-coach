@@ -509,11 +509,11 @@ test('client manifest and module loader contribution are complete', async () => 
     slides: [{
       id: 'teach',
       title: '先问值还是动作',
-      highlight: 'computed：值',
+      highlight: 'computed',
       steps: [
-        { kind: 'question', say: '先问：要一个值，还是要做一件事？', write: '先问：\n值，还是动作？' },
-        { kind: 'example', say: '总价由单价和数量算出来，我们要的是值。', write: '总价 = 单价 × 数量\n→ 值' },
-        { kind: 'conclusion', say: 'computed 算值，watch 做动作。', write: 'computed：值\nwatch：动作' },
+        { kind: 'question', say: '先问：要一个值，还是要做一件事？' },
+        { kind: 'example', say: '总价由单价和数量算出来，我们要的是值。' },
+        { kind: 'conclusion', say: 'computed 算值，watch 做动作。' },
       ],
     }],
   }
@@ -525,8 +525,8 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(stepNodes[0].id, 'teach:step-1')
   assert.equal(stepNodes[0].h, exported.__board.stepNodeHeight(stepDeck.slides[0].steps[0]))
   assert.equal(stepNodes[0].at < stepNodes[1].at && stepNodes[1].at < stepNodes[2].at, true)
-  assert.equal(stepNodes.filter((node) => node.highlight === 'computed：值').length, 1)
-  assert.equal(stepNodes[2].highlight, 'computed：值')
+  assert.equal(stepNodes.filter((node) => node.highlight === 'computed').length, 1)
+  assert.equal(stepNodes[2].highlight, 'computed')
   const stepLinks = stepBoard.links.filter((link) => link.from === 'teach:title')
   assert.equal(stepLinks.length, 0)
   assert.equal(exported.__board.stepWindows(stepDeck.slides[0].steps).at(-1).end, 1)

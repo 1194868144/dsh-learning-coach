@@ -665,13 +665,15 @@ test('learn_lecture_save accepts the board step shape', async (t) => {
   assert.ok(slideSchema.properties.presentation, 'presentation must be declared')
   assert.deepEqual(slideSchema.properties.presentation.enum, ['slides', 'board'])
   const stepSchema = slideSchema.properties.steps.items
-  // Same trap as covers: a board step carries id / codeLines / figureFrame /
-  // emphasis, and the step object rejects undeclared fields.
+  // Same trap as covers: a board step carries id / marks / codeLines /
+  // figureFrame, and the step object rejects undeclared fields.
   assert.equal(stepSchema.additionalProperties, false)
-  for (const field of ['id', 'codeLines', 'figureFrame', 'emphasis']) {
+  for (const field of ['id', 'kind', 'say', 'marks', 'codeLines', 'figureFrame']) {
     assert.ok(stepSchema.properties[field], `${field} must be declared or the model cannot pass it`)
   }
   assert.deepEqual(stepSchema.required, ['say'])
+  assert.equal(stepSchema.properties.write, undefined)
+  assert.equal(stepSchema.properties.emphasis, undefined)
 
   await h.call('learn_plan_set', { subject: 'vue', plan: planInput() })
   await h.text('learn_lecture_save', {
@@ -684,8 +686,10 @@ test('learn_lecture_save accepts the board step shape', async (t) => {
       covers: [1],
       code: { lang: 'java', code: 'int a = 1;\nint b = a;' },
       steps: [
-        { say: '先看第一句。', write: 'a 是值', codeLines: [1] },
-        { say: '再看第二句。', write: 'b 复制了值', codeLines: [2], emphasis: { text: '复制了值' } },
+        { say: '先看第一句。', codeLines: [1] },
+        { say: '再看第二句，b 复制了值。', codeLines: [2], marks: [{ text: '复制了值' }] },
+        { say: '所以改 b 不影响 a。' },
+        { say: '这就是值传递。' },
       ],
     }],
   })
@@ -693,7 +697,7 @@ test('learn_lecture_save accepts the board step shape', async (t) => {
   assert.equal(deck.version, 2)
   assert.equal(deck.slides[0].presentation, 'board')
   assert.deepEqual(deck.slides[0].steps[1].codeLines, [2])
-  assert.deepEqual(deck.slides[0].steps[1].emphasis, { text: '复制了值', style: 'underline' })
+  assert.deepEqual(deck.slides[0].steps[1].marks, [{ text: '复制了值', style: 'underline' }])
 })
 
 test('learn_lecture_progress records page progress for the panel', async (t) => {

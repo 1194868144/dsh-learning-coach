@@ -182,17 +182,6 @@ radial-gradient(circle at 82% 4%,rgba(47,107,82,.055),transparent 38%),
 .dlc-boardSheetTray{position:absolute;left:36px;bottom:-12px;width:182px;height:11px;display:flex;align-items:flex-start;gap:0;padding:0 22px;border:1px solid #c3ccc1;border-top:0;border-radius:0 0 5px 5px;background:linear-gradient(180deg,#e8ebe4,#c9d1c6);box-shadow:0 7px 12px rgba(23,37,31,.13)}
 .dlc-boardSheetTray i{width:4px;height:13px;margin-top:-9px;border-radius:2px 2px 1px 1px;transform:rotate(-4deg)}
 .dlc-boardSheetTray i.is-green{background:#235c47}.dlc-boardSheetTray i.is-amber{background:#d7a640;margin-left:9px}.dlc-boardSheetTray i.is-ink{background:#35413a;margin-left:7px}
-.dlc-boardSpeech{position:absolute;z-index:1;display:flex;flex-direction:column;gap:4px;padding:9px 15px 10px 17px;border-left:3px solid #235c47;border-radius:4px;background:linear-gradient(90deg,rgba(35,92,71,.075),rgba(255,255,255,0) 72%);overflow:hidden;pointer-events:none}
-.dlc-boardSpeechHead{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#5f7a68;font-family:'Segoe UI','PingFang SC',sans-serif;font-size:9px;line-height:13px;font-weight:700;letter-spacing:.16em;text-transform:uppercase}
-.dlc-boardSpeechHead span{display:inline-flex;align-items:center;gap:7px}
-.dlc-boardSpeechHead small{color:#9aa99e;font-size:9px;line-height:13px;font-weight:600;letter-spacing:.06em;text-transform:none}
-.dlc-boardSpeechDot{width:5px;height:5px;border-radius:50%;background:#aebcaf}
-.dlc-boardSpeech.is-speaking .dlc-boardSpeechDot{background:#235c47;box-shadow:0 0 0 3px rgba(35,92,71,.13);animation:dlc-speechPulse 1.5s ease-in-out infinite}
-@keyframes dlc-speechPulse{50%{box-shadow:0 0 0 6px rgba(35,92,71,.03)}}
-.dlc-boardSpeech p{margin:0;color:#3b4a41;font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC","Source Han Sans SC",system-ui,sans-serif;font-size:14px;line-height:22px;font-weight:400;letter-spacing:-.1px;overflow:hidden;word-break:break-word}
-.dlc-boardSpeech.is-speaking p{animation:dlc-speechIn .32s ease-out both}
-@keyframes dlc-speechIn{from{opacity:.2;transform:translateY(3px)}to{opacity:1;transform:none}}
-.dlc-boardSpeech.is-paused p{color:#6c7b71}
 .dlc-boardWorld{position:absolute;left:0;top:0;transform-origin:0 0;transition:transform .55s cubic-bezier(.2,.8,.2,1);will-change:transform}
 .dlc-boardWorld,.dlc-boardWorld *{box-sizing:border-box}
 .dlc-boardWorld.is-dragging{transition:none}
@@ -217,9 +206,12 @@ radial-gradient(circle at 82% 4%,rgba(47,107,82,.055),transparent 38%),
 .dlc-bnode.is-teachingTitle h3{font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC","Source Han Sans SC",system-ui,sans-serif;font-size:22px;line-height:31px;font-weight:300;color:#27352d;letter-spacing:-.1px}
 .dlc-bnode.is-step{padding:7px 18px 7px 40px;border:0;border-radius:8px;background:transparent;box-shadow:none;overflow:visible;transition:background .3s ease}
 .dlc-bnode.is-step.is-active{border:0;box-shadow:none;background:linear-gradient(90deg,rgba(47,107,82,.055),rgba(47,107,82,0) 68%)}
+.dlc-bnode.is-step.is-speaking{background:linear-gradient(90deg,rgba(47,107,82,.095),rgba(47,107,82,0) 74%)}
+.dlc-bnode.is-step.is-speaking .dlc-stepTick{background:#235c47;box-shadow:0 0 0 3px rgba(35,92,71,.1)}
+.dlc-bnode.is-step.is-in:not(.is-active) .dlc-stepText{opacity:.75}
 .dlc-stepTick{position:absolute;left:18px;top:12px;bottom:12px;width:2px;border-radius:2px;background:#d8dfd6;transform:scaleY(0);transform-origin:top;animation:dlc-stepTick .42s ease-out .08s forwards}
 @keyframes dlc-stepTick{to{transform:scaleY(1)}}
-.dlc-stepText{margin:0;color:#415046;font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC","Source Han Sans SC",system-ui,sans-serif;font-size:17px;line-height:1.64;font-weight:300;letter-spacing:0;white-space:pre-line}
+.dlc-stepText{margin:0;color:#415046;font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC","Source Han Sans SC",system-ui,sans-serif;font-size:17px;line-height:1.64;font-weight:300;letter-spacing:0;white-space:pre-line;transition:opacity .3s ease}
 .dlc-bnode.is-question .dlc-stepTick,.dlc-bnode.is-check .dlc-stepTick{background:#c9a35c}
 .dlc-bnode.is-conclusion .dlc-stepTick{background:#3f7359;width:3px}
 .dlc-bnode.is-answer .dlc-stepTick{background:#3f7359}
@@ -229,12 +221,17 @@ radial-gradient(circle at 82% 4%,rgba(47,107,82,.055),transparent 38%),
 .dlc-bnode.is-conclusion .dlc-stepText{font-size:20px;line-height:1.52;font-weight:400;color:#2f6b52;letter-spacing:-.1px}
 .dlc-bnode.is-check .dlc-stepText{font-size:19px;line-height:1.55;font-weight:300;color:#3f4e45}
 .dlc-bnode.is-answer .dlc-stepText{font-size:19px;line-height:1.55;font-weight:400;color:#2f6b52}
-.dlc-inkMark{color:inherit;background:linear-gradient(180deg,transparent 52%,rgba(239,216,164,.62) 52%,rgba(234,207,146,.78) 94%,transparent 94%);border-bottom:1px solid rgba(184,143,68,.5);border-radius:2px;padding:0 2px;font-weight:inherit;box-decoration-break:clone;-webkit-box-decoration-break:clone;animation:dlc-ink .42s ease-out both}
-.dlc-inkTag{display:inline-block;margin-left:8px;padding:1px 6px;border-radius:999px;background:#f3ead8;color:#7b6337;font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;font-size:9px;line-height:15px;font-weight:600;letter-spacing:.08em;vertical-align:2px;white-space:nowrap}
-.dlc-inkMark.is-circle{background:transparent;border:1.5px solid rgba(184,143,68,.72);border-radius:999px;padding:1px 8px;animation:none}
-.dlc-inkMark.is-box{background:transparent;border:1.5px dashed rgba(184,143,68,.66);border-radius:6px;padding:1px 8px;animation:none}
+.dlc-inkMark{color:inherit;background-color:transparent;background-repeat:no-repeat;border:0;border-radius:0;font-weight:inherit;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.dlc-inkMark.is-underline{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 12' preserveAspectRatio='none'%3E%3Cpath d='M2 7 C 20 3 34 10 52 6 S 88 9 118 5' fill='none' stroke='%23b8863b' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E");background-position:0 96%;background-size:0 .52em;padding-bottom:.04em}
+.dlc-bnode.is-in .dlc-inkMark.is-underline{animation:dlc-inkUnder .5s ease-out .35s both}
+@keyframes dlc-inkUnder{from{background-size:0 .52em}to{background-size:100% .52em}}
+.dlc-inkMark.is-circle{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 44' preserveAspectRatio='none'%3E%3Cpath d='M17 7 C 39 1 92 2 110 12 C 121 21 105 35 74 39 C 42 43 9 38 4 25 C 1 17 6 10 17 7 Z' fill='none' stroke='%23b8863b' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-position:center;background-size:0 100%;margin:0 .05em;padding:.08em .42em}
+.dlc-bnode.is-in .dlc-inkMark.is-circle{animation:dlc-inkCircle .5s ease-out .35s both}
+@keyframes dlc-inkCircle{from{background-size:0 100%}to{background-size:100% 100%}}
+.dlc-inkMark.is-highlight{background-image:linear-gradient(180deg,rgba(255,214,102,0) 10%,rgba(255,214,102,.55) 10%,rgba(255,214,102,.55) 90%,rgba(255,214,102,0) 90%);background-position:0 55%;background-size:0 .9em;padding:0 .08em}
+.dlc-bnode.is-in .dlc-inkMark.is-highlight{animation:dlc-inkHighlight .45s ease-out .3s both}
+@keyframes dlc-inkHighlight{from{background-size:0 .9em}to{background-size:100% .9em}}
 .dlc-codeLine.is-blank{color:transparent;user-select:none}
-@keyframes dlc-ink{from{background-size:0 100%}to{background-size:100% 100%}}
 .dlc-streamCaret{display:inline-block;width:2px;height:14px;margin-left:3px;vertical-align:-3px;border-radius:1px;background:#3f7359;animation:dlc-caret 1s steps(1,end) infinite}
 @keyframes dlc-caret{50%{opacity:0}}
 .dlc-bnode.is-writing{border-color:rgba(47,107,82,.28)}
@@ -985,12 +982,6 @@ a.dlc-sourceChip:hover{border-color:var(--dlc-green);color:var(--dlc-green)}
 .dlc-boardSheetPage{color:#3d5964}
 .dlc-boardSheetTray{border-color:#cbc3b2;background:linear-gradient(180deg,#efeadd,#d4cdbd)}
 .dlc-boardSheetTray i.is-green{background:#3d5964}.dlc-boardSheetTray i.is-amber{background:#b08042}.dlc-boardSheetTray i.is-ink{background:#24282a}
-.dlc-boardSpeech{border-left-color:#3d5964;background:linear-gradient(90deg,rgba(61,89,100,.075),rgba(255,255,255,0) 72%)}
-.dlc-boardSpeechHead{color:#5f7075}.dlc-boardSpeechHead small{color:#9aa19f}
-.dlc-boardSpeechDot{background:#b3b6b1}
-.dlc-boardSpeech.is-speaking .dlc-boardSpeechDot{background:#3d5964;box-shadow:0 0 0 3px rgba(61,89,100,.13)}
-@keyframes dlc-speechPulse{50%{box-shadow:0 0 0 6px rgba(61,89,100,.03)}}
-.dlc-boardSpeech p{color:#3b4241}.dlc-boardSpeech.is-paused p{color:#6f7673}
 .dlc-bnode{border-color:#e5ded0;box-shadow:0 6px 18px rgba(50,48,40,.045)}
 .dlc-bnode.is-active{border-color:rgba(61,89,100,.38);box-shadow:0 10px 24px rgba(61,89,100,.07)}
 .dlc-bnode.is-title{background:linear-gradient(135deg,rgba(61,89,100,.05),rgba(255,253,248,0) 64%)}
@@ -1456,15 +1447,10 @@ a.dlc-sourceChip:hover{border-color:var(--dlc-green);color:var(--dlc-green)}
 .dlc-bnode.is-example .dlc-stepText,.dlc-bnode.is-compare .dlc-stepText,.dlc-bnode.is-check .dlc-stepText{font-weight:400}
 .dlc-bnode.is-conclusion .dlc-stepText,.dlc-bnode.is-answer .dlc-stepText{font-weight:550;color:var(--dlc-accent)}
 .dlc-bnode.is-conclusion .dlc-stepTick,.dlc-bnode.is-answer .dlc-stepTick{background:var(--dlc-accent)}
-.dlc-inkTag{font-size:11px;line-height:16px;padding:1px 7px;background:#f4ead0;color:#82612b}
 .dlc-bnode.is-code{padding:14px 18px;border:1px solid rgba(226,221,208,.75);border-radius:12px;background:rgba(239,236,227,.55);box-shadow:none}
 .dlc-bnodeCodeHead{font-size:11px;letter-spacing:.08em}
 .dlc-bnodeCodeHead small{font-size:11px}
 .dlc-bnode.is-code pre{font-size:12.5px;line-height:1.7}
-.dlc-boardSpeech{border-left:3px solid var(--dlc-accent);border-radius:6px;background:linear-gradient(90deg,rgba(53,92,90,.06),rgba(250,248,243,0) 78%)}
-.dlc-boardSpeechHead,.dlc-boardSpeechHead small{font-size:11px;line-height:15px}
-.dlc-boardSpeech p{font-size:14.5px;line-height:23px;color:var(--dlc-ink)}
-
 /* Whiteboard Practice Card */
 .dlc-practiceMark{font-size:11.5px;letter-spacing:.1em;color:var(--dlc-amber-ink)}
 .dlc-practiceMark small{font-size:11.5px}

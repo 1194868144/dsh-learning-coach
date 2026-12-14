@@ -204,7 +204,7 @@ learn_plan_set(subject:"vue", expectedRevision:7, plan:{...})
    - 调用后**只回一句“课堂已打开，按开始上课”，本条消息结束**。不要先在聊天里写练习脚手架、不要先出摸底题、也不要把讲义内容再贴一遍。
    - 例外：用户明确说“就在聊天里讲 / 不要讲义”时才留在对话，并用 `learn_note(kind:"note")` 记一句，之后这一节不再往课堂拉。
 5. **逐点教学**（核心循环，每点一轮；讲解发生在课堂里）：
-   - **A 目标 / B 讲解 / C 重点由讲义页面承担**：一板一个学习点，`steps` 按“说一步、写一句”组织，先“为什么”再“怎么写”，重点用 `emphasis` 圈出来。3-6 分钟阅读量的正文属于讲义，**不要在聊天里再讲一遍**——聊天只做下面两项。
+   - **A 目标 / B 讲解 / C 重点由讲义页面承担**：一板一个学习点，`steps` 按“说一句、板上就出现这一句”组织，先“为什么”再“怎么写”，重点用 `marks` 标出来。3-6 分钟阅读量的正文属于讲义，**不要在聊天里再讲一遍**——聊天只做下面两项。
    - **D 小练习**：同构变式（例子是按钮，练习就是输入框），默认不给答案。按“小练习与口头验收：选项卡优先”调用 `ask_user_question`，不要只让用户按编号回纯文本；说明“卡住可选『给一点提示』或自定义回复『提示』”。
    - **E 收口**：判对错 → 给 1-3 级提示 → 调 `learn_lesson_progress` 标记这个点已讲 → **只发一张节奏卡就结束本轮**，不要在同一条消息里讲下一个点：
      - 节奏卡用 `ask_user_question`（`id:"pace-<lessonId>-p<n>"`），选项固定为 `继续下一个点` / `这个点再讲透一点` / `先停，今天到这`；
@@ -271,20 +271,20 @@ learn_plan_set(subject:"vue", expectedRevision:7, plan:{...})
 
 用户说“做成讲义”“听你讲”“播放”“分镜”“画布上讲”“上板书”，或从面板点了“讲义”时，不要把聊天记录直接念一遍。先写一份结构化讲义；默认做成**板书课堂**（`presentation:"board"`）：一块固定的板子，每步一句真实配音（MiMo），点“播放”后声音讲到哪里、板子写到哪里，语音结束自动写下一笔；可暂停/继续，也可以点“下一步”自己控制节奏。
 
-板书的第一原则是“说一句、写一句”：`say` 是老师此刻说的话，`write` 是说完后出现在板上的那一行。`say` 只讲这一步，不要提前把下面几步说完；`write` 只写这一行的关键意思，不抄口播稿。整页讲完后，用户看到的板子和听到的话应该完全对应。
+板书的第一原则是“口播即板书”：`say` 既是老师此刻说的话，也是说完后出现在白板上的那一行。不要再写 `write` 或 `emphasis`（已移除，写了会保存失败）。`say` 只讲这一步，不要提前把下面几步说完。整页讲完后，用户看到的板子和听到的话是同一段文字。
 
 - 先 `learn_status` 确认当前节和 4-8 个学习点；**一页一个学习点**。6 个点通常做 6-8 页（开头和收尾可各加一页），不要用 20 页把整节课塞满。
 - 每页以“听到的”为主：
   - `narration`：TTS 朗读稿，也是画布上的主文本。60-180 字，纯文本，写成完整、可读、能独立看懂的讲解；不要 Markdown、标题符号、括号注释或代码。代码含义用“第一行……第二行……”讲清楚。
   - `body`：只作导出/兼容摘要，1-2 句，画布不展示；不要把关键内容只放在这里。
   - `code`：要展示的代码放这里，不要塞进 `narration`；画布会把它作为辅助材料显示。
-  - `highlight`：可选，这一页唯一值得划重点的短语，必须逐字出现在 `narration`、`code` 或 `steps` 的 `write` 里，最多 40 字。没有真正的重点就省略；**不要因为页面有代码就填**，画布不会自动圈代码。
-  - `steps`：每板 3-6 步，每步 `{kind, say, write?, codeLines?, figureFrame?, emphasis?}`：`say` 是这一步说的 1-3 句（30-400 字），`write` 是说完后黑板上新增的短句或短行（不超过 120 字，要短；只点亮代码或只做圈划时可省略，每一步至少要有一件板面动作）；`kind` 选 `question`、`explain`、`example`、`compare`、`conclusion`、`check`、`answer`。有 `steps` 时 `narration` 自动由所有 `say` 拼成。
-  - `codeLines`：这一页有 `code` 时，用行号告诉板子“到这一步为止该出现哪几行”，只追加不删除，必须递增（第 2 步写 `[1,2]`，第 3 步写 `[1,2,3]`）。代码从一开始就在板上占位，没写到的行留白；这样用户看得见代码在长出来。强调某一行时，让本步的强调短语出现在那一行里，说“这一行……”。
+  - `highlight`：可选，这一页唯一值得划重点的短语，必须逐字出现在 `narration`、`code` 或 `steps` 的 `say` 里，最多 40 字。没有真正的重点就省略；**不要因为页面有代码就填**，画布不会自动圈代码。
+  - `steps`：每板 4-8 步，每步 `{id?, kind?, say, marks?, codeLines?, figureFrame?}`：`say` 是这一步的口播兼板书，只能是一句完整的话，**≤90 字**，中间不能出现 `。！？；`，末尾最多一个；一句话里如果全是重点就直接标一次、不要拆词硬标。`kind` 选 `question`、`explain`、`example`、`compare`、`conclusion`、`check`、`answer`。有 `steps` 时 `narration` 自动由所有 `say` 拼成。
+  - `codeLines`：这一页有 `code` 时，用行号告诉板子“到这一步为止该出现哪几行”，只追加不删除，必须递增（第 2 步写 `[1,2]`，第 3 步写 `[1,2,3]`）。代码从一开始就在板上占位，没写到的行留白；这样用户看得见代码在长出来。想强调某一行时，在 `say` 里直接说“这一行……”；`marks` 只标本步 `say` 里的文字，不能标代码。
 - 讲解顺序：先给现象或问题，再给规则，再给一个小例子。每页只推进一个点，不要一页里从语法跳到原理再跳到项目。
 - 需要随堂检查时，给这一页加 `practice`：`question`、2-4 个 `options`、`answer`（必须与某个选项的文字完全相同）、`explanation`。练习放在这一板讲完之后再出，用户答完或跳过才轮到下一板；`narration` 要朗读题干和选项，但**不要念答案**。
 - 图解跟着步骤长出来：`figure` 的 `frames` 第一帧必须是空板（`show:[...]` 只放起点），之后每帧只多一个元素；要图画到某一步时用 `figureFrame` 指定从哪一帧接着画，不写就沿用上一帧——不要在步与步之间把图退回第一帧。只在“图明显比文字清楚”时画图（栈/堆、指针改指、调用栈、数组下标、环形缓冲），概念解释、对比权衡用文字。
-- `emphasis`：这一笔唯一值得圈划的短语，必须逐字出现在本步的 `write` 里（最多 40 字），`style` 用 `underline`（默认）、`circle`、`box`。一板只强调一处；前面强调过的短语不必重复写，画布只标当前这一笔。
+- `marks`：这一步里值得标出的短语，条数不限、按需要标，每条 `{text, style}`。`text`（≤40 字）必须在本步 `say` 里逐字出现且只出现一次，标记之间不能重叠或嵌套（整句都是重点就整句标一次，不要拆成互相嵌套的标记）。`style` 取 `underline`（手绘下划线，默认）、`circle`（手绘圈选）、`highlight`（荧光笔背景高亮）；同一步里可按需要混用不同样式。
 - 每板必须写 `covers`（本例里覆盖的学习点编号，1-based，来自 `learn_status` 的 points 顺序）。写错会保存失败——它直接决定播放时这一板能不能把学习点算进覆盖。
 - 保存用一次：
 
@@ -485,7 +485,7 @@ learn_self_test(subject:"vue", lessonId:"s1-l1")
 - `learn_note(subject, lessonId?, kind, text)`：追加笔记/错题/卡点/想法。
 - `learn_review(subject, action, limit?, lessonId?, point?, mastery?, note?, includeFuture?)`：查看或回写间隔重复复习。`action:"queue"` 生成到期复习队列（`mastery < 1` 且已到期的学习点）；`action:"record"` 回写掌握度（`0..1`）与复习注记。
 - `learn_research(subject, {findings:[{title, url?, question?, note?}], queries?, action?})`：把调研资料落盘到 `research.json`，写计划/讲义前先查；同链接再记会合并，`action:"read"` 只读。
-- `learn_lecture_save(subject, lessonId, title, slides)`：把一节课保存成可播放的讲义。默认板书课堂（页面或 deck 写 `presentation:"board"`）：每板一个学习点，`steps` 3-6 步按“说一步、写一步”组织（`say` 30-400 字 + `write` ≤120 字，`narration`/`body` 自动拼接），每板必须有 `covers`；有 `code` 时用 `codeLines` 按行号追加展示，强调用 `emphasis`（逐字出现在本步 write，style 为 underline/circle/box），有 `figure` 时用 `figureFrame` 指定从哪一帧画起（第一帧必须是空板）。`narration` 是口播稿兼画布主文本，`body` 只作导出摘要；可选 `highlight` 标一页唯一重点（逐字出现在 narration/code/steps.write，最多 40 字），可选 `practice`（单选：question、2-4 个 options、answer 与正确选项文字完全一致、explanation），可选 `figure`（画布 600×520、原点左上，region/box/node/link 加自由 `shapes`：line/arrow/rect/text/brace/polyline），可选 `source`（指到 `learn_research` 记过的一条资料）。旧版发声讲义（`presentation:"slides"`）仍然兼容：`write` 必填、没有 codeLines/figureFrame。
+  - `learn_lecture_save(subject, lessonId, title, slides)`：把一节课保存成可播放的讲义。默认板书课堂（页面或 deck 写 `presentation:"board"`）：每板一个学习点，`steps` 4-8 步，每步 `say` 是一句完整的话（≤90 字）兼作板面文字，`narration`/`body` 自动拼接，旧字段 `write`/`emphasis` 已移除、传入会保存失败；每板必须有 `covers`；有 `code` 时用 `codeLines` 按行号追加展示，重点用 `marks`（`{text, style}`，text 逐字出现在本步 say 且只出现一次、不重叠，style 为 underline/circle/highlight），有 `figure` 时用 `figureFrame` 指定从哪一帧画起（第一帧必须是空板）。`narration` 是口播稿兼画布主文本，`body` 只作导出摘要；旧讲义页可选 `highlight` 标一页唯一重点（逐字出现在 narration/code，最多 40 字；板书页写它会保存失败），可选 `practice`（单选：question、2-4 个 options、answer 与正确选项文字完全一致、explanation），可选 `figure`（画布 600×520、原点左上，region/box/node/link 加自由 `shapes`：line/arrow/rect/text/brace/polyline），可选 `source`（指到 `learn_research` 记过的一条资料）。旧版发声讲义（`presentation:"slides"`）仍可播放，但不再接受重新生成。
 - `learn_enter_classroom(subject, lessonId?)`：把用户带进课堂——浏览器自动切到学习面板并打开这一节的讲义播放器（配了语音就自动开课）。要求该节已有讲义，没有先 `learn_lecture_save`。用户说“开始 / 讲吧 / 继续 / 做成讲义 / 听你讲”时用它。
 - `ask_user_question(questions:[...])`：规划四问、计划确认、随堂练习、口头验收、每个点后的节奏卡、课后下一步都用它；每题带唯一的 `id`、`question`，`options` 放 2-4 个单选题选项，多选加 `multi_select:true`，开放题省略 `options` 让用户自定义回答。
 - `todo_write`：不要用。学习进度不是 DSH 任务清单，理由见核心原则 9。
