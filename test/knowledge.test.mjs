@@ -104,7 +104,7 @@ test('registers the knowledge route on the host web server', () => {
       run({
         effect(fn) { fn() },
         webServer: { register(route) { routes.push(route) } },
-        connection: { requestRejection() { return undefined } },
+        connection: { admit() { return { peer: {} } } },
       })
     },
   }

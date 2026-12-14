@@ -123,7 +123,7 @@ test('the route is registered as an exact path once the host has both services',
   const routes = []
   const host = {
     effect(run) { run() },
-    connection: { requestRejection: () => undefined },
+    connection: { admit: () => ({ peer: {} }) },
     webServer: { register(route) { routes.push(route) } },
   }
   const ctx = { inject(names, run) { run(host) } }

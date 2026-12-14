@@ -244,11 +244,13 @@ plugin_manager install_bundle target="C:/Users/you/dsh-learning-coach"
 
 ### 本机接口与访问控制
 
-面板、讲义播放页和设置卡调用的是插件自己的路由（`/dsh-learning-coach/api/*`），它们挂在 DSH 自己的 Web 端口上。这些路由要求宿主里存在 DSH 的 `connection` 服务，并且每个请求都先过一遍它的访问检查，再读任何数据：
+面板、讲义播放页和设置卡调用的是插件自己的路由（`/dsh-learning-coach/api/*`），它们挂在 DSH 自己的 Web 端口上。这些路由都按 `auth: 'required'` 注册，由宿主的 Web 服务器在进入插件处理函数之前先校验，再读任何数据：
 
 - 来源不是这台机器的 DSH 页面（Host/Origin 不符）→ 403
 - 没有有效的浏览器会话凭证 → 401
 - 宿主不具备该检查能力 → 路由不注册；万一被调用也只回 503，不会在没有校验的情况下放行
+
+访问检查放在哪一层，两个大版本不一样。DSH 0.3 把校验挪到了 Web 服务器自己身上：`webServer.register` 默认就是 `auth: 'required'`，请求先经 `webServer.authorize` 过掉 Host/Origin 与凭证，被放行之后才轮到插件的处理函数；这一代发布 `connection.admit`，并且移除了 0.2 的 `connection.requestRejection`。0.2 没有这层拦阻，插件路由只能自己问 `connection.requestRejection` 再看返回码。所以：宿主有 `admit`，说明它已经判过了，插件不再拿 `IncomingMessage` 重拼一份请求去二次裁决（那样只会把已经放行的请求判成 503，正是面板上 `Route admission unavailable` 的来源）；宿主只有 `requestRejection` 就照旧问它；两个都没有才按「无检查能力」回 503。
 
 所以浏览器里打开的其它网页无法读写你的学习数据。
 

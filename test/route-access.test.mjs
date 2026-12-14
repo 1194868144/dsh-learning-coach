@@ -1,11 +1,15 @@
 /**
- * Host admission on the plugin's HTTP routes.
+ * Access control on the plugin's HTTP routes.
  *
- * The marketplace added a disclosure to this plugin's catalog description
- * because its routes were reachable without DSH's access check. These tests
- * pin the fix: every route asks `connection.requestRejection` first, refuses
- * with the status it returns, and fails closed when the host has no usable
- * check.
+ * DSH fences every registered route itself on 0.3 (`auth: 'required'` by
+ * default, enforced by `webServer.authorize` before the handler) and publishes
+ * `connection.admit` for that line; the 0.2 line published only
+ * `connection.requestRejection`. These tests pin the split: a Host with `admit`
+ * already decided and the guard must not re-run a hand-built verdict (doing so
+ * is what turned the settings panel into "Route admission unavailable"), a 0.2
+ * Host is asked directly, every route registers under an explicit required
+ * fence, and a Host with no usable check fails closed instead of running
+ * unguarded.
  */
 
 import assert from 'node:assert/strict'
@@ -31,64 +35,74 @@ function response() {
   }
 }
 
-test('an admitted request reaches the handler untouched', async () => {
-  const seen = []
-  const host = { connection: { requestRejection: (request) => {
-    seen.push(request)
-    return undefined
-  } } }
+test('a host that publishes connection.admit already fenced the request', async () => {
+  // Re-running the verdict from an IncomingMessage is what refused real users on
+  // DSH 0.3, so the guard must not consult `admit` at all when it exists.
+  const host = { connection: { admit() { assert.fail('admit must not run twice') } } }
   const handler = guardRoute(host, (request, reply) => {
     reply.writeHead(200, { 'content-type': 'text/plain' })
     reply.end('ran')
     return 'handled'
   })
   const reply = response()
-  const result = await handler({ method: 'GET', headers: { host: '127.0.0.1:60697' } }, reply)
+  const request = { method: 'GET', headers: { host: '127.0.0.1:50537' } }
+  const result = await handler(request, reply)
   assert.equal(result, 'handled')
   assert.equal(reply.state.status, 200)
   assert.equal(reply.state.body, 'ran')
-  assert.deepEqual(seen, [{ headers: { host: '127.0.0.1:60697' } }])
+  assert.equal(routeRejection(host, request), undefined)
 })
 
-test('a rejected request never runs the handler', async () => {
-  for (const rejection of [401, 403]) {
-    let ran = false
-    const host = { connection: { requestRejection: () => rejection } }
-    const handler = guardRoute(host, () => { ran = true })
-    const reply = response()
-    await handler({ method: 'POST', headers: {} }, reply)
-    assert.equal(ran, false)
-    assert.equal(reply.state.status, rejection)
-    assert.equal(reply.state.headers['cache-control'], 'no-store')
-    assert.deepEqual(JSON.parse(reply.state.body), { ok: false, error: 'Unauthorized' })
+test('a 0.2 host is asked through requestRejection', async () => {
+  const seen = []
+  const allowed = {
+    connection: {
+      requestRejection(request) { seen.push(request); return undefined },
+    },
   }
+  const request = { method: 'GET', headers: { cookie: 'dsh-session=x' } }
+  const reply = response()
+  assert.equal(await guardRoute(allowed, () => 'handled')(request, reply), 'handled')
+  assert.equal(reply.state.status, 0)
+  assert.deepEqual(seen, [request])
+
+  let ran = false
+  const refusedReply = response()
+  const refusedRequest = { method: 'POST', headers: {} }
+  await guardRoute({ connection: { requestRejection: () => 403 } }, () => { ran = true })(refusedRequest, refusedReply)
+  assert.equal(ran, false)
+  assert.equal(refusedReply.state.status, 403)
+  assert.equal(refusedReply.state.headers['cache-control'], 'no-store')
+  assert.deepEqual(JSON.parse(refusedReply.state.body), { ok: false, error: 'Unauthorized' })
 })
 
-test('a host without the connection service fails closed', async () => {
+test('a host without any admission primitive fails closed', async () => {
+  assert.equal(routeRejection(undefined, { headers: {} }), ROUTES_UNAVAILABLE)
   assert.equal(routeRejection({}, { headers: {} }), ROUTES_UNAVAILABLE)
   assert.equal(routeRejection({ connection: {} }, { headers: {} }), ROUTES_UNAVAILABLE)
 
   let ran = false
   const reply = response()
-  await guardRoute({}, () => { ran = true })({ headers: {} }, reply)
+  await guardRoute({ connection: {} }, () => { ran = true })({ headers: {} }, reply)
   assert.equal(ran, false)
   assert.equal(reply.state.status, 503)
   assert.deepEqual(JSON.parse(reply.state.body), { ok: false, error: 'Route admission unavailable' })
 })
 
-test('a check that throws is a refusal, not an unhandled route error', async () => {
-  const host = { connection: { requestRejection() { throw new Error('boom') } } }
+test('a 0.2 check that throws is a refusal, not an unhandled route error', async () => {
   const reply = response()
+  const host = { connection: { requestRejection() { throw new Error('boom') } } }
   await guardRoute(host, () => assert.fail('handler must not run'))({ headers: {} }, reply)
   assert.equal(reply.state.status, 503)
 })
 
-test('every route this plugin registers is guarded', async () => {
+test('every route registers under an explicit required fence', async () => {
   const routes = new Map()
   const host = {
     effect(run) { run() },
     webServer: { register(route) { routes.set(route.path, route) } },
-    connection: { requestRejection: () => 403 },
+    // A Host whose fence cannot be re-checked here: the guard must fail closed.
+    connection: {},
   }
   const ctx = { inject(names, run) { run(host) } }
   const config = { dataDir: 'unused' }
@@ -105,16 +119,18 @@ test('every route this plugin registers is guarded', async () => {
   ]
   assert.deepEqual([...routes.keys()].sort(), [...expected].sort())
 
-  // Every one of them refuses before touching the data directory, so a data dir
-  // that does not exist cannot turn a cross-site call into a 500.
+  // The Web server's own fence stays on for every route, and the guard refuses
+  // before touching the data directory, so a missing data dir cannot turn a
+  // cross-site call into a 500.
   for (const [path, route] of routes) {
+    assert.equal(route.auth, 'required', path)
     const reply = response()
     await route.handler({ method: 'GET', headers: {} }, reply)
-    assert.equal(reply.state.status, 403, path)
+    assert.equal(reply.state.status, 503, path)
   }
 })
 
-test('routes stay unregistered when the host has a web server but no admission check', () => {
+test('routes stay unregistered when the host has a web server but no connection service', () => {
   const routes = []
   const host = { effect(run) { run() }, webServer: { register(route) { routes.push(route) } } }
   const ctx = {
