@@ -104,6 +104,10 @@ test('apply registers all tools and the coach skill', async (t) => {
   ])
   assert.equal(h.skills.get('learning-coach').name, 'learning-coach')
   assert.match(h.skills.get('learning-coach').content, /学习教练/)
+  assert.deepEqual(h.skills.get('learning-coach').invocation, {
+    modelInvocable: false,
+    userInvocable: true,
+  })
 })
 
 test('status guides an empty directory and then lists the subject', async (t) => {

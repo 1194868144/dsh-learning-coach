@@ -114,6 +114,8 @@ plugin_manager install_bundle target="C:/Users/you/dsh-learning-coach"
 
 ## 怎么用
 
+这个技能已设为仅手动调用，不会因为你说“教我……”而被模型自动加载。第一次使用、或需要教练完整规则时，先输入 `/learning-coach`；之后面板、讲义和 `learn_*` 工具照常使用。
+
 ### 第一步：让教练认识你
 
 ```
