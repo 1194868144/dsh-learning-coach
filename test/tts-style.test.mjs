@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import test from 'node:test'
 
 import {
@@ -18,7 +20,7 @@ import {
   normalizeNarrationRate,
   nextBoardVoicePositions,
 } from '../lib/client/tts.js'
-import { DEFAULT_TTS_STYLE, MAX_TTS_STYLE, TTS_MODEL } from '../lib/lecture.js'
+import { DEFAULT_TTS_STYLE, MAX_TTS_STYLE, TTS_MODEL, saveTtsConfig, synthesizeSpeech } from '../lib/lecture.js'
 
 test('the default narration style is a bounded, warm performance direction', () => {
   assert.equal(typeof DEFAULT_TTS_STYLE, 'string')
@@ -581,4 +583,29 @@ test('an immediate pause then resume still orders a resume after the pending sus
   assert.equal(context.state, 'running')
   assert.equal(stream.paused, false)
   stream.stop()
+})
+
+test('board TTS retry clears current step caches and resumes in place via playBoard', async () => {
+  const page = await readFile(new URL('../lib/client/pages/lecture.js', import.meta.url), 'utf8')
+  assert.match(page, /className:\s*'dlc-ttsAlertButton'[\s\S]{0,80}onClick:\s*retryAudio/)
+  assert.match(page, /const retryAudio = React\.useCallback\(\(\) => \{[\s\S]*boardVoiceCacheRef\.current\.delete\(key\)[\s\S]*boardDecodedRef\.current\.delete\(key\)[\s\S]*playBoard\(\)/)
+})
+
+test('synthesizeSpeech includes error.cause.code when fetch fails', async () => {
+  const dataDir = await mkdtemp(path.join(os.tmpdir(), 'dlc-tts-cause-'))
+  try {
+    await saveTtsConfig(dataDir, { apiKey: 'sk-test-key' })
+    const err = new TypeError('fetch failed')
+    err.cause = { code: 'ECONNRESET', message: 'socket hang up' }
+    await assert.rejects(
+      () => synthesizeSpeech(
+        { dataDir },
+        { text: '测试网络错误透出。' },
+        { fetchImpl: async () => { throw err }, attempts: 1, retryDelayMs: 0, cache: false },
+      ),
+      /连接小米 TTS 失败：fetch failed \(ECONNRESET: socket hang up\)/,
+    )
+  } finally {
+    await rm(dataDir, { recursive: true, force: true })
+  }
 })
