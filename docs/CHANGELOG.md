@@ -2,6 +2,10 @@
 
 README 的「更新记录」只展示最近三次发布，这里保存完整历史。最近三次请看 [README 更新记录](https://github.com/1194868144/dsh-learning-coach/blob/main/README.md#更新记录)。
 
+- **0.18.1**：板书模式 TTS 报错恢复与诊断修复（[#3](https://github.com/1194868144/dsh-learning-coach/issues/3)）。
+  - **原地重试**：板书模式点击语音报错横幅的「重试」改为通过 `retryAudio` 清除当前步的 `boardVoiceCacheRef` / `boardDecodedRef` 与错误横幅并原地 `playBoard()` 续播，不再通过 `startSlide` 退回本页第 1 句。
+  - **底层网络错误码透出**：服务端 `synthesizeSpeech` 捕获 `fetch` 与响应读取异常时通过 `describeFetchError` 附带 `error.cause?.code` / `error.cause?.message`。
+  - **测试与文档**：新增两项 TTS 回归测试（全量 352 项通过），精简 README 并新增两张实机界面图。
 - **0.18.0**：讲义可以按你自己的资料备课，并且每条出处都能对着原文核验。
   - **本地资料库**：每个科目可导入 Markdown、Word（DOCX）和带文字层的 PDF（单个文件 ≤25 MB）；扫描件、加密 PDF、PPTX、TXT 不支持，不做 OCR。入库在本机解析成可引用单元并建立索引，不调用模型、不把全文送进上下文；无法可靠解析的表格、公式或扫描页会被标成不可引用。
   - **按资料生成讲义**：讲义空状态新增「用我的资料讲这一节」→「选择备课资料」抽屉，可上传、删除资料，勾选整份资料或按 PDF 物理页 / Markdown、DOCX 章节或单元范围；对话中可用 `learn_material` 按需查。原来的网页调研入口与默认行为不变，两条路线的出处不混写。
