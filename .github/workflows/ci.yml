@@ -37,5 +37,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24.x'
+      - name: Install dependencies
+        run: ${{ matrix.npm }} ci
       - name: Test plugin and release safeguards
         run: ${{ matrix.npm }} test
