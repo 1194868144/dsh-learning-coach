@@ -1,7 +1,7 @@
 {
   "name": "dsh-learning-coach",
-  "version": "0.17.1",
-  "description": "Learning coach for DSH (Windows and Linux hosts): per-subject plans, starting-point probes, a knowledge map, runnable checks, oral evidence, and narrated slide lectures.",
+  "version": "0.18.0",
+  "description": "Plan-driven learning coach for DSH (Windows & Linux hosts): starting-point probes, per-subject plans, knowledge maps, AI narrated board lectures with verifiable local-material citations, and an in-panel interactive verification room.",
   "os": [
     "win32",
     "linux"
@@ -25,11 +25,12 @@
     "icon.svg"
   ],
   "engines": {
-    "node": ">=22.19.0"
+    "node": ">=22.19.0",
+    "dsh": ">=0.2.0 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0"
   },
   "scripts": {
     "build:client": "node scripts/build-client.mjs",
-    "test": "node --test --test-isolation=none test/store.test.mjs test/verify.test.mjs test/tools.test.mjs test/skill.test.mjs test/config.test.mjs test/panel.test.mjs test/lecture.test.mjs test/lecture-boundary.test.mjs test/board.test.mjs test/figure-shapes.test.mjs test/research.test.mjs test/knowledge.test.mjs test/data-dir.test.mjs test/data-dir-client.test.mjs test/model-settings.test.mjs test/lecture-model-guidance.test.mjs test/completion-card.test.mjs test/review-queue.test.mjs test/panel-command.test.mjs test/route-access.test.mjs test/release.test.mjs test/client-build.test.mjs test/syntax.test.mjs test/clipboard.test.mjs test/code-card.test.mjs"
+    "test": "node --test --test-isolation=none test/store.test.mjs test/verify.test.mjs test/verify-session.test.mjs test/tools.test.mjs test/skill.test.mjs test/config.test.mjs test/panel.test.mjs test/lecture.test.mjs test/lecture-boundary.test.mjs test/board.test.mjs test/figure-shapes.test.mjs test/research.test.mjs test/knowledge.test.mjs test/data-dir.test.mjs test/data-dir-client.test.mjs test/model-settings.test.mjs test/lecture-model-guidance.test.mjs test/completion-card.test.mjs test/review-queue.test.mjs test/panel-command.test.mjs test/route-access.test.mjs test/release.test.mjs test/client-build.test.mjs test/syntax.test.mjs test/clipboard.test.mjs test/code-card.test.mjs test/material.test.mjs test/tts-style.test.mjs"
   },
   "dsh": {
     "bundle": {
@@ -62,5 +63,10 @@
   "homepage": "https://github.com/1194868144/dsh-learning-coach",
   "bugs": {
     "url": "https://github.com/1194868144/dsh-learning-coach/issues"
+  },
+  "dependencies": {
+    "@xmldom/xmldom": "0.9.12",
+    "fflate": "0.8.4",
+    "pdfjs-dist": "6.5.438"
   }
 }

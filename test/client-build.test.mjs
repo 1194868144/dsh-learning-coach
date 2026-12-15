@@ -72,6 +72,13 @@ test('the night palette mirrors every light token and follows the DSH body attri
   const dark = names(darkBlock)
   assert.ok(light.size >= 80, 'the semantic token layer should stay the single source of colour')
   assert.deepEqual([...light].filter((name) => !dark.has(name)), [], 'every light token needs a night value')
+
+  for (const palette of ['oatmeal', 'sage', 'slate']) {
+    assert.ok(css.includes(`.dlc-panel[data-dlc-palette="${palette}"]`), `${palette} light palette block must exist`)
+    assert.ok(css.includes(`body[data-ds-dark-theme] .dlc-panel[data-dlc-palette="${palette}"]`), `${palette} night palette block must exist`)
+  }
+  const components = await fs.readFile(path.join(ROOT, 'lib/client/components.js'), 'utf8')
+  assert.match(components, /export const DEFAULT_PALETTE = 'oatmeal'/)
 })
 
 test('JPG export reads the warm-paper palette outside the dark body scope', async () => {

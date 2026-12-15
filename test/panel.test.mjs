@@ -457,7 +457,7 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(source.includes('function SettingsFold'), true)
   assert.equal(source.includes("className: 'dlc-foldList'"), true)
   assert.equal(source.includes('open: open || undefined'), true, 'the first section opens by default')
-  assert.equal((source.match(/onSummary\?\.\(summaryText, summaryBadge\)/g) || []).length, 3, 'every section reports its stored value')
+  assert.equal((source.match(/onSummary\?\.\(summaryText, summaryBadge\)/g) || []).length, 4, 'every section reports its stored value')
 
   // The model pickers must not fall back to a native <select>: its popup is
   // drawn by the OS, so it arrives as a system-blue list on a paper-white page.
@@ -693,13 +693,17 @@ test('home resumes the lecture with its last page, offers a point entry, and boa
     source.indexOf('const prepareBoardVoice = React.useCallback'),
     source.indexOf('// The voice drives the walk'),
   )
-  assert.ok(prepareVoiceBody.includes('${lessonKey}:${target}:${cursor}'), 'board voice cache key must include lesson id')
+  assert.ok(
+    prepareVoiceBody.includes('boardVoiceCacheKey({ lessonId: lessonKey, target, cursor, voice, style, text })'),
+    'board voice cache key must include lesson id, voice, style and spoken text',
+  )
 
   const clearVoiceBody = source.slice(
     source.indexOf('const clearBoardVoiceCache = React.useCallback'),
     source.indexOf('const loadDeck = React.useCallback'),
   )
-  assert.ok(clearVoiceBody.includes('URL.revokeObjectURL'), 'cache cleanup must revoke object URLs')
+  assert.ok(clearVoiceBody.includes('boardDecodedRef.current.clear()'), 'cache cleanup must also release decoded audio buffers')
+  assert.equal(clearVoiceBody.includes('URL.revokeObjectURL'), false, 'the board caches decoded data, not revocable blob URLs')
   assert.ok(clearVoiceBody.includes('cache.clear()'), 'cache cleanup must clear the map')
 
   const loadDeckHead = source.slice(
@@ -1141,8 +1145,10 @@ test('lecture status announcements and shortcuts are discoverable without floodi
   assert.ok(page.includes("'aria-controls': 'dlc-shortcut-help'"), 'shortcut button must point at its help panel')
   assert.ok(page.includes("'aria-expanded': shortcutOpen ? 'true' : 'false'"), 'shortcut button must expose its open state')
   assert.ok(page.includes("className: 'dlc-shortcutPanel'"), 'shortcut help must have a visible panel')
-  assert.ok(page.includes("if (shortcutOpen) { setShortcutOpen(false); return; }"), 'Escape must close shortcut help first')
-  assert.ok(page.includes("if (askOpen || shortcutOpen) return;"), 'help and ask panels must pause playback shortcuts')
+  assert.ok(page.includes("if (materialOpen) { setMaterialOpen(false); return; }"), 'Escape must close the source drawer first')
+  assert.ok(page.includes("if (sourcesOpen) { setSourcesOpen(false); return; }"), 'Escape must close the source panel before leaving the lecture')
+  assert.ok(page.includes("if (shortcutOpen) { setShortcutOpen(false); return; }"), 'Escape must close shortcut help before leaving the lecture')
+  assert.ok(page.includes("if (askOpen || shortcutOpen || materialOpen || sourcesOpen) return;"), 'help, ask, and source panels must pause playback shortcuts')
   assert.ok(page.includes('const boardStatusText = boardMode'), 'status text must be shared by the visible pill and the live region')
   assert.ok(built.includes('.dlc-srOnly{position:absolute!important'), 'the live-only region must use the sr-only style')
   assert.ok(built.includes('.dlc-panel *,.dlc-settingsPage *{animation-duration:.001ms!important'), 'reduced motion must cover panel animations, including ink marks')
@@ -1170,7 +1176,7 @@ test('the board workspace keeps a persistent contents rail and a whole-page over
   assert.ok(page.includes("if (manualViewRef.current || pageOverviewRef.current) return;"), 'queued focus timers must not pull the camera out of overview')
   assert.equal(page.split('if (pageOverviewRef.current) return;').length - 1, 2, 'panning and wheel zoom stay disabled while the whole page is shown')
   assert.ok(page.includes("if (pageOverview) { resetCanvas(); return; }"), 'Escape leaves overview first')
-  assert.ok(page.includes("if (askOpen || shortcutOpen) return;"), 'the persistent rail must not block board shortcuts')
+  assert.ok(page.includes("if (askOpen || shortcutOpen || materialOpen || sourcesOpen) return;"), 'source panels must also pause board shortcuts')
   assert.ok(page.includes("if (slideIndex === index) {"), 'clicking the current outline row resets the camera')
   assert.ok(page.includes("pageOverview ? undefined : chooseAnswer"), 'practice controls are inert in overview')
   assert.ok(page.includes("boardStepRef.current?.(1, { keepOverview: true })"), 'voice auto-advance must not close overview')
@@ -1184,4 +1190,16 @@ test('the board workspace keeps a persistent contents rail and a whole-page over
       assert.equal(typeof locale[key], 'string', `${file} must define ${key}`)
     }
   }
+})
+
+test('responsive topbar and page heading avoid overlap when the panel narrows', async () => {
+  const css = await fs.readFile(new URL('../lib/client/styles.css', import.meta.url), 'utf8')
+  const entry = await fs.readFile(new URL('../lib/client/index.js', import.meta.url), 'utf8')
+  assert.match(css, /\.dlc-topbar\{flex-direction:row;flex-wrap:nowrap/)
+  assert.match(css, /\.dlc-mainNav\.dlc-viewSwitch\{[^}]*flex:0 0 auto/)
+  assert.match(css, /@container dlcpanel \(max-width:860px\)\{[\s\S]*?\.dlc-mainNav\.dlc-viewSwitch\{[\s\S]*?order:3;flex:1 0 100%/)
+  assert.match(css, /@container dlcpanel \(max-width:560px\)\{[\s\S]*?\.dlc-topbar\{flex-direction:row;flex-wrap:wrap/)
+  assert.match(css, /\.dlc-subjectTriggerBadge\{[^}]*padding:0 6px;border-radius:999px/)
+  assert.match(css, /@container dlcpanel \(max-width:1080px\)\{[\s\S]*?\.dlc-pageHeading\{grid-template-columns:1fr/)
+  assert.match(entry, /new ResizeObserver\(measure\)/)
 })

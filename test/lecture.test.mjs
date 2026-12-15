@@ -6,6 +6,7 @@ import test from 'node:test'
 
 import {
   ASK_ROUTE,
+  DEFAULT_TTS_STYLE,
   DEFAULT_VOICE,
   LECTURE_ROUTE,
   MODEL_ROUTE,
@@ -19,6 +20,7 @@ import {
   TTS_AUDIO_FORMAT,
   TTS_CONFIG_ROUTE,
   TTS_MODEL,
+  MAX_TTS_STYLE,
   XIAOMI_BASE_URL,
   XIAOMI_TOKEN_BASE_URL,
   clearLectureProgress,
@@ -172,6 +174,8 @@ test('generation sends typed content blocks and the selected model', async (t) =
   assert.equal(Array.isArray(seen.messages[0].content), true)
   assert.equal(seen.messages[0].content[0].type, 'text')
   assert.match(seen.messages[0].content[0].text, /Computed/)
+  assert.match(seen.messages[0].content[0].text, /知心姐姐型老师/)
+  assert.match(seen.messages[0].content[0].text, /口播要像知心姐姐坐在学生旁边陪读/)
   assert.equal(typeof seen.messages[0].content[0].text, 'string')
 })
 
@@ -229,11 +233,13 @@ test('TTS config stores the key locally and only exposes a mask boolean', async 
   const empty = await readTtsConfig(dataDir)
   assert.equal(empty.apiKey, '')
   assert.equal(empty.voice, '')
+  assert.equal(empty.style, '')
 
-  await saveTtsConfig(dataDir, { apiKey: 'sk-local-secret', voice: '茉莉' })
+  await saveTtsConfig(dataDir, { apiKey: 'sk-local-secret', voice: '茉莉', style: '  温柔一点，重点处慢下来。  ' })
   const stored = await readTtsConfig(dataDir)
   assert.equal(stored.apiKey, 'sk-local-secret')
   assert.equal(stored.voice, '茉莉')
+  assert.equal(stored.style, '温柔一点，重点处慢下来。')
 
   const publicConfig = publicTtsConfig(stored)
   assert.equal(publicConfig.hasKey, true)
@@ -242,11 +248,19 @@ test('TTS config stores the key locally and only exposes a mask boolean', async 
   assert.equal('voices' in publicConfig, false)
   assert.equal(publicConfig.defaultVoice, DEFAULT_VOICE)
   assert.equal(publicConfig.audioFormat, TTS_AUDIO_FORMAT)
+  assert.equal(publicConfig.style, '温柔一点，重点处慢下来。')
+  assert.equal(publicConfig.defaultStyle, DEFAULT_TTS_STYLE)
+  assert.equal(publicConfig.maxStyleChars, MAX_TTS_STYLE)
+  assert.equal(publicConfig.defaultStyle.includes('知心姐姐'), true)
   assert.equal(JSON.stringify(publicConfig).includes('sk-local-secret'), false)
   assert.equal(publicConfig.resolvedBaseURL, XIAOMI_BASE_URL)
 
   await saveTtsConfig(dataDir, { voice: '' })
   assert.equal((await readTtsConfig(dataDir)).voice, '')
+  await saveTtsConfig(dataDir, { style: '' })
+  assert.equal((await readTtsConfig(dataDir)).style, '')
+  await assert.rejects(() => saveTtsConfig(dataDir, { style: 'x'.repeat(MAX_TTS_STYLE + 1) }), /style 太长/)
+  await assert.rejects(() => saveTtsConfig(dataDir, { style: 42 }), /style 必须是字符串/)
 
   const stat = await fs.stat(path.join(dataDir, '.tts-config.json'))
   assert.equal(stat.isFile(), true)
@@ -275,6 +289,9 @@ test('synthesizes Xiaomi chat-completions audio and caches identical text', asyn
     assert.equal(body.audio.voice, '冰糖')
     assert.equal(body.audio.format, TTS_AUDIO_FORMAT)
     assert.equal(body.stream, false)
+    assert.equal(body.messages[0].role, 'user')
+    assert.equal(body.messages[0].content, DEFAULT_TTS_STYLE)
+    assert.match(body.messages[0].content, /知心姐姐/)
     assert.equal(body.messages.at(-1).role, 'assistant')
     assert.equal(body.messages.at(-1).content, '第一页的讲稿。')
     return fakeResponse({ choices: [{ message: { audio: { data: audio.toString('base64') } } }] })
@@ -292,6 +309,38 @@ test('synthesizes Xiaomi chat-completions audio and caches identical text', asyn
   assert.equal(second.audio.length, 128)
 })
 
+test('TTS cache and user message follow a configured speaking style', async (t) => {
+  const { dataDir } = await fixture(t)
+  await saveTtsConfig(dataDir, { apiKey: 'sk-test', voice: '茉莉' })
+  let calls = 0
+  const bodies = []
+  const fetchImpl = async (url, init) => {
+    calls += 1
+    bodies.push(JSON.parse(init.body))
+    return fakeResponse({ choices: [{ message: { audio: { data: Buffer.alloc(65, 3).toString('base64') } } }] })
+  }
+  const text = '这一步咱们慢慢来。'
+  const first = await synthesizeSpeech({ dataDir }, { text }, { fetchImpl })
+  assert.equal(first.cached, false)
+  assert.equal(bodies[0].messages[0].content, DEFAULT_TTS_STYLE)
+
+  await saveTtsConfig(dataDir, { style: '更轻一点，像姐姐在耳边陪着读。' })
+  const styled = await synthesizeSpeech({ dataDir }, { text }, { fetchImpl })
+  assert.equal(styled.cached, false)
+  assert.equal(calls, 2)
+  assert.equal(bodies[1].messages[0].content, '更轻一点，像姐姐在耳边陪着读。')
+
+  const styledAgain = await synthesizeSpeech({ dataDir }, { text }, { fetchImpl })
+  assert.equal(styledAgain.cached, true)
+  assert.equal(calls, 2)
+
+  // Clearing the style returns to the default cache entry synthesized before.
+  await saveTtsConfig(dataDir, { style: '' })
+  const restored = await synthesizeSpeech({ dataDir }, { text }, { fetchImpl })
+  assert.equal(restored.cached, true)
+  assert.equal(calls, 2)
+})
+
 test('reports missing keys and upstream TTS errors clearly', async (t) => {
   const { dataDir } = await fixture(t)
   await assert.rejects(() => synthesizeSpeech({ dataDir }, { text: 'hi' }), /API Key/)
@@ -300,6 +349,7 @@ test('reports missing keys and upstream TTS errors clearly', async (t) => {
   await assert.rejects(
     () => synthesizeSpeech({ dataDir }, { text: 'hi' }, {
       cache: false,
+      retryDelayMs: 0,
       fetchImpl: async () => fakeResponse({ error: { message: 'quota exceeded' } }, { ok: false, status: 429 }),
     }),
     /小米 TTS 返回 429：quota exceeded/,
@@ -307,10 +357,33 @@ test('reports missing keys and upstream TTS errors clearly', async (t) => {
   await assert.rejects(
     () => synthesizeSpeech({ dataDir }, { text: 'hi' }, {
       cache: false,
+      retryDelayMs: 0,
       fetchImpl: async () => fakeResponse({ choices: [] }),
     }),
     /没有返回音频/,
   )
+})
+
+test('retries transient upstream TTS failures before giving up', async (t) => {
+  const { dataDir } = await fixture(t)
+  await saveTtsConfig(dataDir, { apiKey: 'sk-test' })
+  let calls = 0
+  const audio = Buffer.alloc(96, 7)
+  const fetchImpl = async () => {
+    calls += 1
+    if (calls === 1) throw new TypeError('socket reset')
+    if (calls === 2) return fakeResponse({ error: { message: 'upstream unavailable' } }, { ok: false, status: 503 })
+    return fakeResponse({ choices: [{ message: { audio: { data: audio.toString('base64') } } }] })
+  }
+  const waits = []
+  const result = await synthesizeSpeech({ dataDir }, { text: '重试后应该能播。' }, {
+    fetchImpl,
+    sleep: async (ms) => { waits.push(ms) },
+  })
+  assert.equal(calls, 3)
+  assert.deepEqual(waits, [600, 1200])
+  assert.equal(result.cached, false)
+  assert.deepEqual(result.audio, audio)
 })
 
 test('lecture and TTS config routes expose only the intended methods and data', async (t) => {
@@ -341,6 +414,9 @@ test('lecture and TTS config routes expose only the intended methods and data', 
   assert.equal(initial.json().model, TTS_MODEL)
   assert.equal(initial.json().defaultVoice, DEFAULT_VOICE)
   assert.equal(initial.json().audioFormat, TTS_AUDIO_FORMAT)
+  assert.equal(initial.json().style, '')
+  assert.equal(initial.json().defaultStyle, DEFAULT_TTS_STYLE)
+  assert.equal(initial.json().maxStyleChars, MAX_TTS_STYLE)
   assert.equal('voices' in initial.json(), false)
 })
 
@@ -432,6 +508,48 @@ test('teaching steps derive narration and validate say/write', () => {
   assert.throws(() => normalizeLecture(deckInput({
     slides: [{ title: 'too many', steps: Array.from({ length: 13 }, () => ({ say: '说', write: '写' })) }],
   })), /1-12 步/)
+})
+
+test('board steps accept an optional spoken reading while keeping the written say', () => {
+  const deck = normalizeLecture(deckInput({
+    presentation: 'board',
+    slides: [{
+      id: 's1',
+      title: '定义域',
+      covers: [1],
+      steps: [
+        {
+          kind: 'explain',
+          say: '函数 f(x)=1/x 的定义域是 {x | x≠0}。',
+          speech: '  函数 f 括号 x 等于 x 分之一，它的定义域是所有不等于零的实数。  ',
+        },
+        { kind: 'explain', say: '分母不能为零。' },
+        { kind: 'explain', say: '所以零不能放在分母的位置。' },
+        { kind: 'conclusion', say: '函数的定义域就是所有能合法输入的值。' },
+      ],
+    }],
+  }))
+  const steps = deck.slides[0].steps
+  assert.equal(steps[0].say, '函数 f(x)=1/x 的定义域是 {x | x≠0}。')
+  assert.equal(steps[0].speech, '函数 f 括号 x 等于 x 分之一，它的定义域是所有不等于零的实数。')
+  // Older decks have no speech field and must still read their whiteboard say.
+  assert.equal(Object.hasOwn(steps[1], 'speech'), false)
+  assert.equal(deck.slides[0].narration, steps.map((step) => step.say).join(''))
+
+  assert.throws(() => normalizeLecture(deckInput({
+    presentation: 'board',
+    slides: [{
+      id: 's1',
+      title: 'too long',
+      covers: [1],
+      steps: [
+        { say: '第一句。', speech: '口'.repeat(501) },
+        { say: '第二句。' },
+        { say: '第三句。' },
+        { say: '第四句。' },
+      ],
+    }],
+  })), /speech 太长/)
 })
 
 function modelCatalogContext({

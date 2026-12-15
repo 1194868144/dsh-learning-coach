@@ -30,7 +30,9 @@ export const CLIENT_MODULES = [
   'lib/client/pages/plan.js',
   'lib/client/pages/map.js',
   'lib/client/pages/notes.js',
+  'lib/client/pages/materials.js',
   'lib/client/pages/lecture.js',
+  'lib/client/pages/verify.js',
   'lib/client/pages/settings.js',
   'lib/client/index.js',
 ];
