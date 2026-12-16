@@ -2,6 +2,9 @@
 
 README 的「更新记录」只展示最近三次发布，这里保存完整历史。最近三次请看 [README 更新记录](https://github.com/1194868144/dsh-learning-coach/blob/main/README.md#更新记录)。
 
+- **0.18.2**：修复 0.18.1 引入的讲义渲染崩溃（[#4](https://github.com/1194868144/dsh-learning-coach/issues/4)）。
+  - **渲染修复**：0.18.1 将 `retryAudio` 的 `useCallback` 移到 `startSlide` 声明之前，并在依赖数组中引用 `startSlide`，导致学习面板打开讲义时触发暂时性死区并显示错误页。现在非板书重试通过 `startSlideRef.current` 调用当前播放函数，依赖数组不再引用尚未初始化的 `startSlide`；板书逐句原地重试逻辑不变。
+  - **回归测试**：新增 `LectureView` 渲染与非板书重试回归测试，并让构建产物的模块导出可供测试访问；全量 354 项测试通过。
 - **0.18.1**：板书模式 TTS 报错恢复与诊断修复（[#3](https://github.com/1194868144/dsh-learning-coach/issues/3)）。
   - **原地重试**：板书模式点击语音报错横幅的「重试」改为通过 `retryAudio` 清除当前步的 `boardVoiceCacheRef` / `boardDecodedRef` 与错误横幅并原地 `playBoard()` 续播，不再通过 `startSlide` 退回本页第 1 句。
   - **底层网络错误码透出**：服务端 `synthesizeSpeech` 捕获 `fetch` 与响应读取异常时通过 `describeFetchError` 附带 `error.cause?.code` / `error.cause?.message`。

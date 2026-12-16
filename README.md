@@ -82,9 +82,9 @@ dsh plugin --profile web add dsh-learning-coach
 
 ## 更新记录
 
+- **0.18.2**：修复 0.18.1 中打开学习面板讲义时出现的 `Cannot access 'startSlide' before initialization` 渲染错误，非板书语音重试改由 ref 转发到当前播放函数（[#4](https://github.com/1194868144/dsh-learning-coach/issues/4)）。
 - **0.18.1**：板书模式语音报错点「重试」改为清当前步缓存并原地续播（不再重头播本页），服务端 `synthesizeSpeech` 网络报错附带 `error.cause?.code` 便于排查，同步精简 README 并补充实机截图（[#3](https://github.com/1194868144/dsh-learning-coach/issues/3)）。
 - **0.18.0**：新增**面板内沉浸式验收室**（互动闯关、轻量数学公式渲染、Rubric 批改、3 级提示与编程一键跑测）、**本地资料库与逐字出处核验**（Markdown/DOCX/PDF）、**知心朗读风格与预合成队列**，并在 `package.json` 的 `engines.dsh` 显式声明 DSH `0.2.x` / `0.3.x` 宿主兼容性。
-- **0.17.1**：讲义 CODE 卡支持跨行语法高亮、一键复制与无 `codeLines` 页完整显影。
 
 > 完整历史见 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
 
