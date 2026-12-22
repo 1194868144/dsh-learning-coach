@@ -13,6 +13,7 @@ import {
 } from '../lib/overview.js'
 import { appendLog, normalizePlan, savePlan } from '../lib/store.js'
 import { deliverPromptToSession, targetWorkspaceId } from '../lib/client/session-target.js'
+import { overviewNeedsFallback } from '../lib/client/api.js'
 
 async function fixture(t) {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lc-panel-'))
@@ -68,6 +69,112 @@ test('overview has an explicit empty state', async (t) => {
   assert.equal(result.plan, null)
   assert.deepEqual(result.subjects, [])
   assert.equal(result.progress.percent, 0)
+})
+
+test('overview recovers a cached subject that was removed from the desk', () => {
+  const realEmptySubject = { subject: 'new-course', hasPlan: false }
+  const realPlanSubject = { subject: 'computer-networks', hasPlan: true }
+  // A removed subject is not in the directory's subjects list. Returning its
+  // null plan must trigger a default re-read, not the "no plan" empty screen.
+  assert.equal(overviewNeedsFallback({
+    plan: null,
+    subjects: [realEmptySubject, realPlanSubject],
+    plans: [{ subject: 'computer-networks' }],
+  }, 'vue'), true)
+  // An explicitly selected subject that still exists but has no plan is a
+  // legitimate empty state and must not be replaced by another subject.
+  assert.equal(overviewNeedsFallback({
+    plan: null,
+    subjects: [realEmptySubject, realPlanSubject],
+    plans: [{ subject: 'computer-networks' }],
+  }, 'new-course'), false)
+  // A normal selected-plan response and the default first read stay accepted.
+  assert.equal(overviewNeedsFallback({
+    plan: { subject: 'computer-networks' },
+    subjects: [realPlanSubject],
+    plans: [{ subject: 'computer-networks' }],
+  }, 'computer-networks'), false)
+  assert.equal(overviewNeedsFallback({
+    plan: null,
+    subjects: [realPlanSubject],
+    plans: [{ subject: 'computer-networks' }],
+  }, undefined), false)
+  assert.equal(overviewNeedsFallback({ plan: null, subjects: [], plans: [] }, null), false)
+})
+
+test('overview hook drops a stale cached subject and re-reads the valid default', async () => {
+  const source = await fs.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+  let definition
+  const context = {
+    console,
+    URL,
+    window: { __ModuleLoader__: { load(value) { definition = value } } },
+    fetch: async (url) => {
+      requests.push(url)
+      const body = url.includes('subject=vue')
+        ? {
+            ok: true, subject: 'vue', plan: null,
+            subjects: [{ subject: 'computer-networks' }, { subject: 'computer-principles' }],
+            plans: [{ subject: 'computer-networks' }, { subject: 'computer-principles' }],
+          }
+        : {
+            ok: true, subject: 'computer-networks', plan: { title: 'Networks', stages: [] },
+            subjects: [{ subject: 'computer-networks' }, { subject: 'computer-principles' }],
+            plans: [{ subject: 'computer-networks' }, { subject: 'computer-principles' }],
+          }
+      return { ok: true, status: 200, json: async () => body }
+    },
+  }
+  const requests = []
+  vm.runInNewContext(source, context, { filename: 'client.js' })
+
+  // Enough React to exercise useOverview: one state cell and one ref cell,
+  // with effects captured so this test can await the real load recursively.
+  let cells = []
+  let cursor = 0
+  let effects = []
+  const React = {
+    useState(initial) {
+      const index = cursor++
+      if (!(index in cells)) cells[index] = typeof initial === 'function' ? initial() : initial
+      return [cells[index], (next) => {
+        cells[index] = typeof next === 'function' ? next(cells[index]) : next
+      }]
+    },
+    useRef(initial) {
+      const index = cursor++
+      if (!(index in cells)) cells[index] = { current: initial }
+      return cells[index]
+    },
+    useCallback(fn) { return fn },
+    useEffect(fn) { effects.push(fn) },
+  }
+  const exported = definition.factory(() => React)
+  const { lastOverviewSurface, useOverview } = exported.__overview
+  lastOverviewSurface.subject = 'vue'
+  lastOverviewSurface.data = { ok: true, subject: 'vue', plan: null }
+
+  // The cached no-plan surface must not be painted as the empty state.
+  cursor = 0; effects = []
+  let surface = useOverview()
+  assert.equal(surface.data, null)
+  assert.equal(surface.loading, true)
+
+  // Revalidation discovers vue is gone, discards the cache, and re-reads the
+  // default desk without needing a page refresh.
+  effects[0]()
+  await new Promise((resolve) => setImmediate(resolve))
+  cursor = 0; effects = []
+  surface = useOverview()
+  assert.equal(surface.loading, false)
+  assert.equal(surface.data.subject, 'computer-networks')
+  assert.equal(surface.data.plan.title, 'Networks')
+  assert.deepEqual(requests.slice(0, 2), [
+    '/dsh-learning-coach/api/overview?subject=vue',
+    '/dsh-learning-coach/api/overview',
+  ])
+  assert.equal(lastOverviewSurface.subject, 'computer-networks')
+  assert.equal(lastOverviewSurface.data.plan.title, 'Networks')
 })
 
 test('overview exposes only the current stage missing-point warnings', async (t) => {
