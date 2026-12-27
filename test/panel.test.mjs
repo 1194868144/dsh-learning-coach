@@ -800,9 +800,10 @@ test('home resumes the lecture with its last page, offers a point entry, and boa
     source.indexOf('const prepareBoardVoice = React.useCallback'),
     source.indexOf('// The voice drives the walk'),
   )
+  assert.ok(prepareVoiceBody.includes('boardVoiceCacheKey({'), 'board voice cache key must be built in prepareBoardVoice')
   assert.ok(
-    prepareVoiceBody.includes('boardVoiceCacheKey({ lessonId: lessonKey, target, cursor, voice, style, text })'),
-    'board voice cache key must include lesson id, voice, style and spoken text',
+    ['lessonId: lessonKey', 'target, cursor', 'voice, style, text', 'provider: config?.provider', 'model: config?.model', 'format: config?.format'].every((part) => prepareVoiceBody.includes(part)),
+    'board voice cache key must include lesson id, voice, style, spoken text and provider identity',
   )
 
   const clearVoiceBody = source.slice(
@@ -1255,7 +1256,7 @@ test('lecture status announcements and shortcuts are discoverable without floodi
   assert.ok(page.includes("if (materialOpen) { setMaterialOpen(false); return; }"), 'Escape must close the source drawer first')
   assert.ok(page.includes("if (sourcesOpen) { setSourcesOpen(false); return; }"), 'Escape must close the source panel before leaving the lecture')
   assert.ok(page.includes("if (shortcutOpen) { setShortcutOpen(false); return; }"), 'Escape must close shortcut help before leaving the lecture')
-  assert.ok(page.includes("if (askOpen || shortcutOpen || materialOpen || sourcesOpen) return;"), 'help, ask, and source panels must pause playback shortcuts')
+  assert.ok(page.includes("if (ttsConfigOpen || askOpen || shortcutOpen || materialOpen || sourcesOpen) return;"), 'voice settings and other panels must pause playback shortcuts')
   assert.ok(page.includes('const boardStatusText = boardMode'), 'status text must be shared by the visible pill and the live region')
   assert.ok(built.includes('.dlc-srOnly{position:absolute!important'), 'the live-only region must use the sr-only style')
   assert.ok(built.includes('.dlc-panel *,.dlc-settingsPage *{animation-duration:.001ms!important'), 'reduced motion must cover panel animations, including ink marks')
@@ -1283,7 +1284,7 @@ test('the board workspace keeps a persistent contents rail and a whole-page over
   assert.ok(page.includes("if (manualViewRef.current || pageOverviewRef.current) return;"), 'queued focus timers must not pull the camera out of overview')
   assert.equal(page.split('if (pageOverviewRef.current) return;').length - 1, 2, 'panning and wheel zoom stay disabled while the whole page is shown')
   assert.ok(page.includes("if (pageOverview) { resetCanvas(); return; }"), 'Escape leaves overview first')
-  assert.ok(page.includes("if (askOpen || shortcutOpen || materialOpen || sourcesOpen) return;"), 'source panels must also pause board shortcuts')
+  assert.ok(page.includes("if (ttsConfigOpen || askOpen || shortcutOpen || materialOpen || sourcesOpen) return;"), 'voice settings and source panels must also pause board shortcuts')
   assert.ok(page.includes("if (slideIndex === index) {"), 'clicking the current outline row resets the camera')
   assert.ok(page.includes("pageOverview ? undefined : chooseAnswer"), 'practice controls are inert in overview')
   assert.ok(page.includes("boardStepRef.current?.(1, { keepOverview: true })"), 'voice auto-advance must not close overview')

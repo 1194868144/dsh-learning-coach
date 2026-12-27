@@ -3104,3 +3104,51 @@ body[data-ds-dark-theme] .dlc-settingsPage[data-dlc-palette="slate"]{
   .dlc-verifyCard,.dlc-verifyScorecard{padding:18px 16px}
   .dlc-verifyStats{grid-template-columns:1fr}
 }
+
+/* Speech provider settings: status first, credentials second, preview last. */
+.dlc-ttsReadiness{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;padding:10px 12px;border:1px solid var(--dlc-border);border-radius:11px;background:var(--dlc-bg-subtle);font-size:12px;line-height:18px;color:var(--dlc-muted)}
+.dlc-ttsReadiness strong{flex:none;font-size:11.5px;color:var(--dlc-ink)}
+.dlc-ttsReadiness.is-ready{border-color:var(--dlc-accent-edge);background:var(--dlc-accent-soft);color:var(--dlc-ink)}
+.dlc-ttsReadiness.is-missing{border-color:var(--dlc-danger-border);background:var(--dlc-danger-bg)}
+.dlc-ttsReadiness.is-missing strong{color:var(--dlc-danger)}
+.dlc-ttsTestRow{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding-top:2px}
+.dlc-ttsTestButton{min-height:36px;padding:0 14px;border:1px solid var(--dlc-accent-edge);border-radius:9px;background:var(--dlc-accent-soft);color:var(--dlc-accent);font:inherit;font-size:12.5px;font-weight:550;cursor:pointer}
+.dlc-ttsTestButton:hover:not(:disabled){border-color:var(--dlc-accent);background:var(--dlc-bg-surface)}
+.dlc-ttsTestButton:focus-visible{outline:none;box-shadow:var(--dlc-focus-glow)}
+.dlc-ttsTestButton:disabled{opacity:.5;cursor:default}
+.dlc-ttsTestResult{font-size:12px;line-height:18px;color:var(--dlc-muted)}
+.dlc-ttsTestResult.is-ok{color:var(--dlc-accent)}
+.dlc-ttsTestResult.is-error{color:var(--dlc-danger)}
+@media(prefers-reduced-motion:reduce){.dlc-ttsTestButton{transition:none}}
+
+/* Classroom voice readiness: always explain text-only mode, and offer the next step in place. */
+.dlc-startVoice{display:flex;flex-direction:column;align-items:flex-start;gap:7px;margin:12px 0 4px;padding:12px 14px;border:1px solid var(--dlc-accent-edge);border-radius:12px;background:var(--dlc-accent-soft);color:var(--dlc-ink)}
+.dlc-startVoice strong{font-size:13px;line-height:19px}
+.dlc-startVoice p{margin:0;font-size:12px;line-height:19px;color:var(--dlc-muted)}
+.dlc-voiceConfigButton{min-height:34px;padding:0 13px;font-size:12px}
+.dlc-voiceNotice{flex:none;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 14px;width:calc(100% - 36px);max-width:980px;margin:0 auto 8px;padding:9px 12px;border:1px solid var(--dlc-accent-edge);border-radius:12px;background:var(--dlc-accent-soft);color:var(--dlc-ink);font-size:12px;line-height:18px}
+.dlc-voiceNoticeText{flex:1;min-width:180px;display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 9px}
+.dlc-voiceNoticeText strong{flex:none;font-size:12px;color:var(--dlc-ink)}
+.dlc-voiceNoticeText span{color:var(--dlc-muted)}
+.dlc-voiceNoticeButton{flex:none;min-height:32px;padding:0 12px;border:1px solid var(--dlc-accent-edge);border-radius:8px;background:var(--dlc-bg-surface);color:var(--dlc-accent);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.dlc-ttsConfigBackdrop{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:24px;background:color-mix(in srgb,var(--dlc-ink) 28%,transparent);backdrop-filter:blur(4px)}
+.dlc-ttsConfigDialog{display:flex;flex-direction:column;width:min(640px,100%);max-height:min(760px,90vh);border:1px solid var(--dlc-border);border-radius:18px;background:var(--dlc-bg-surface);box-shadow:0 24px 70px color-mix(in srgb,var(--dlc-ink) 24%,transparent);overflow:hidden}
+.dlc-ttsConfigHead{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px 12px;border-bottom:1px solid var(--dlc-line)}
+.dlc-ttsConfigHead h3{margin:0;font-size:17px;line-height:24px;font-weight:650;color:var(--dlc-ink)}
+.dlc-ttsConfigClose{flex:none}
+.dlc-ttsConfigHint{flex:none;margin:0;padding:10px 20px 0;font-size:12px;line-height:18px;color:var(--dlc-muted)}
+.dlc-ttsConfigBody{flex:1;min-height:0;overflow:auto;padding:14px 20px 20px}
+.dlc-ttsConfigBody form{margin:0}
+.dlc-voiceConfigButton:focus-visible,.dlc-voiceNoticeButton:focus-visible,.dlc-ttsConfigClose:focus-visible{outline:none;box-shadow:var(--dlc-focus-glow)}
+.dlc-voiceConfigButton,.dlc-voiceNoticeButton,.dlc-ttsConfigClose{transition:background-color 140ms cubic-bezier(.16,1,.3,1),border-color 140ms cubic-bezier(.16,1,.3,1)}
+.dlc-voiceNoticeButton:hover,.dlc-voiceConfigButton:hover{border-color:var(--dlc-accent);background:var(--dlc-bg-surface)}
+@media(max-width:520px){.dlc-voiceNotice{width:calc(100% - 20px);align-items:flex-start}.dlc-ttsConfigBackdrop{padding:10px}.dlc-ttsConfigDialog{max-height:94vh}.dlc-ttsConfigHead,.dlc-ttsConfigBody{padding-left:14px;padding-right:14px}}
+@media(prefers-reduced-motion:reduce){.dlc-voiceConfigButton,.dlc-voiceNoticeButton,.dlc-ttsConfigClose{transition:none}.dlc-ttsConfigBackdrop{backdrop-filter:none}}
+
+/* A written sentence is also the control for reading just that sentence. */
+.dlc-stepSpeak{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;width:100%;margin:0;padding:0;border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.dlc-stepSpeak .dlc-stepText{flex:1;min-width:0}
+.dlc-stepReadCue{flex:none;margin-top:5px;font-size:10px;line-height:16px;font-weight:600;letter-spacing:.05em;color:var(--dlc-muted);white-space:nowrap;transition:color 140ms ease-out}
+.dlc-stepSpeak:hover .dlc-stepReadCue,.dlc-stepSpeak:focus-visible .dlc-stepReadCue,.dlc-bnode.is-speaking .dlc-stepReadCue{color:var(--dlc-accent)}
+.dlc-stepSpeak:focus-visible{outline:none;box-shadow:var(--dlc-focus-glow)}
+@media(prefers-reduced-motion:reduce){.dlc-stepReadCue{transition:none}}

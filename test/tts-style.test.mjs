@@ -74,6 +74,11 @@ test('the board voice cache key separates voice and performance style', () => {
   assert.notEqual(boardVoiceCacheKey({ ...base, style: '更轻更慢一点' }), original)
   assert.notEqual(boardVoiceCacheKey({ ...base, voice: '冰糖' }), original)
   assert.notEqual(boardVoiceCacheKey({ ...base, cursor: 1 }), original)
+  // Provider settings change the synthesized voice just as much as the voice name does.
+  assert.notEqual(boardVoiceCacheKey({ ...base, provider: 'openai-compatible' }), original)
+  assert.notEqual(boardVoiceCacheKey({ ...base, baseURL: 'http://127.0.0.1:8880/v1' }), original)
+  assert.notEqual(boardVoiceCacheKey({ ...base, model: 'kokoro-82m' }), original)
+  assert.notEqual(boardVoiceCacheKey({ ...base, format: 'mp3' }), original)
   // A newly added speech reading must not reuse audio made from the old say.
   assert.notEqual(boardVoiceCacheKey({ ...base, text: '换成另一段口播。' }), original)
   // JSON tuples cannot collide when a voice or lesson id contains a colon.
@@ -91,7 +96,7 @@ test('board voice reads speech when present and keeps say as the legacy fallback
 test('the board memoization reads style from public TTS config and forwards it to the key', async () => {
   const page = await readFile(new URL('../lib/client/pages/lecture.js', import.meta.url), 'utf8')
   assert.match(page, /const text = boardVoiceText\(step\)/)
-  assert.match(page, /const key = boardVoiceCacheKey\(\{ lessonId: lessonKey, target, cursor, voice, style, text \}\)/)
+  assert.match(page, /const key = boardVoiceCacheKey\(\{[\s\S]*?provider: config\?\.provider, baseURL: config\?\.resolvedBaseURL \|\| config\?\.baseURL,[\s\S]*?model: config\?\.model, format: config\?\.format \|\| config\?\.audioFormat/)
   assert.match(page, /fetchBoardStepAudio\(\{[\s\S]*?text/)
   assert.match(page, /const style = config\?\.style \|\| config\?\.defaultStyle \|\| ''/)
   assert.match(page, /config\?\.voice, config\?\.style, config\?\.defaultStyle, t\]/)
@@ -360,7 +365,8 @@ test('playback speed is wired to audio, pause-safe resume and the board dock', a
   assert.match(page, /setNarrationRatePending\(!restartCurrent\)/)
   assert.match(page, /'aria-describedby': 'dlc-narrationRateHelp'/)
   assert.match(page, /liveAnnouncement\) : null,\s*deck && started && !ended \? h\('div', \{\s*className: 'dlc-boardStatus'/)
-  assert.match(page, /if \(\(forward \|\| back\) && interactiveTarget\) return/)
+  assert.match(page, /const sentenceTarget = target\?\.closest\?\.\('\.dlc-stepSpeak'\)/)
+  assert.match(page, /if \(\(forward \|\| back\) && interactiveTarget && !sentenceTarget\) return/)
   assert.match(page, /engine && engine\.playbackRate !== narrationRateRef\.current/)
   assert.match(page, /window\.localStorage\.(?:getItem|setItem)\('dsh-learning-coach:narration-rate'/)
   assert.match(page, /className: 'dlc-dockStep dlc-dockRate'/)

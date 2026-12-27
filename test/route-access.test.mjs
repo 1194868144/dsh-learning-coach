@@ -20,7 +20,7 @@ import { DATA_DIR_ROUTE, registerDataDirRoute } from '../lib/data-dir.js'
 import { OVERVIEW_ROUTE, registerOverviewRoute } from '../lib/overview.js'
 import {
   LECTURE_ROUTE, PROGRESS_ROUTE, GENERATE_ROUTE, PLAY_ROUTE, MODEL_ROUTE,
-  ASK_ROUTE, TTS_CONFIG_ROUTE, TTS_ROUTE, TTS_STREAM_ROUTE, registerLectureRoutes,
+  ASK_ROUTE, TTS_CONFIG_ROUTE, TTS_ROUTE, TTS_STREAM_ROUTE, TTS_TEST_ROUTE, registerLectureRoutes,
 } from '../lib/lecture.js'
 import { ROUTES_UNAVAILABLE, guardRoute, routeRejection } from '../lib/route-access.js'
 import { PANEL_COMMAND_ROUTE, registerPanelCommandRoute } from '../lib/panel-command.js'
@@ -114,7 +114,7 @@ test('every route registers under an explicit required fence', async () => {
 
   const expected = [
     LECTURE_ROUTE, PROGRESS_ROUTE, GENERATE_ROUTE, PLAY_ROUTE, MODEL_ROUTE,
-    ASK_ROUTE, TTS_CONFIG_ROUTE, TTS_ROUTE, TTS_STREAM_ROUTE,
+    ASK_ROUTE, TTS_CONFIG_ROUTE, TTS_ROUTE, TTS_STREAM_ROUTE, TTS_TEST_ROUTE,
     KNOWLEDGE_ROUTE, OVERVIEW_ROUTE, DATA_DIR_ROUTE, PANEL_COMMAND_ROUTE,
   ]
   assert.deepEqual([...routes.keys()].sort(), [...expected].sort())

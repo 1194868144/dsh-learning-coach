@@ -24,7 +24,7 @@
 ## 核心能力
 
 - **起点探测与学习计划**：输入 `/learning-coach` 启动教练，先做 3–5 题摸清起点，再生成分阶段、每节 4–8 个核心学习点的可执行计划，跳过已会内容、前置补缺。
-- **AI 发声板书课堂**：一页一个学习点，支持小米 MiMo TTS 边讲边写、4 档倍速、预合成不卡顿、手绘重点标记、代码语法高亮与一键复制、断点续播、随时「举手提问」与浅色纸面导出 JPG。
+- **AI 发声板书课堂**：一页一个学习点，支持小米 MiMo 与标准 OpenAI 兼容 `/audio/speech`（含无需 Key 的本机服务）边讲边写；可点任意一句单独朗读，也可用 4 档倍速连续播放，预合成不卡顿，带手绘重点标记、代码语法高亮与一键复制、断点续播、随时「举手提问」与浅色纸面导出 JPG。
 - **用自己的资料备课**：支持导入本地 Markdown、DOCX 与带文字层 PDF（≤25 MB），按章节/物理页选范围备课；严格服务端字数预算，每页引文逐字核验原文出处，防编造、防越界。
 - **面板内沉浸式验收室**：
   - **非编程 / 概念节**：面板内直接出 3–5 道互动题（单选 / 多选 / 判断零延迟判分，简答 / 计算 / 迁移题按 Rubric 逐条要点批改），内置轻量数学公式排版、键盘快选、3 级渐进提示与通关成绩单；
@@ -61,8 +61,8 @@ dsh plugin --profile web add dsh-learning-coach
 
 ## 数据与配置
 
-- **数据位置**：默认保存在本机 `~/study/learning/<subject>/`（纯文本 `plan.json`、`log.jsonl`、`lectures/`、`materials/`、`verifies/`、`exercises/`），可在 **DSH 设置 → 学习面板设置** 中一键迁移目录、选择讲义模型与配置小米 MiMo TTS 音色/讲课风格。
-- **本地访问保护**：全部面板路由（`/dsh-learning-coach/api/*`）均经 `auth: 'required'` 与同源准入校验（同时兼容 DSH 0.2、0.3 与 0.4），外部网页无法读写学习数据；API Key 仅存本机。
+- **数据位置**：默认保存在本机 `~/study/learning/<subject>/`（纯文本 `plan.json`、`log.jsonl`、`lectures/`、`materials/`、`verifies/`、`exercises/`），可在 **DSH 设置 → 学习面板设置** 中一键迁移目录、选择讲义模型，以及配置小米 MiMo 或 OpenAI 兼容 TTS 的地址、模型、音色、格式与试听。
+- **本地访问保护**：全部面板路由（`/dsh-learning-coach/api/*`）均经 `auth: 'required'` 与同源准入校验（同时兼容 DSH 0.2、0.3 与 0.4），外部网页无法读写学习数据；API Key 仅存本机、不回传浏览器，切换提供方或修改 Base URL 时会清空旧 Key，且不跟随上游重定向。
 
 <details>
 <summary>手动修改数据目录与发布说明（进阶）</summary>
@@ -82,9 +82,12 @@ dsh plugin --profile web add dsh-learning-coach
 
 ## 更新记录
 
+- **0.19.0**：让语音配置更容易发现，也让课堂支持多家 TTS（[#5](https://github.com/1194868144/dsh-learning-coach/issues/5)、[#6](https://github.com/1194868144/dsh-learning-coach/issues/6)、[#7](https://github.com/1194868144/dsh-learning-coach/issues/7)）。
+  - **未配置语音引导**：板书课堂在语音未就绪时显示明确提示与「配置语音」入口；可直接在课堂内打开同一套语音设置、保存并试听，新配置立即同步到已打开的面板。仍可选择仅看文字，工具说明会如实报告语音状态。
+  - **逐句点读**：每一句已出现的板书都有独立的朗读按钮，只重读这一句，不移动进度、不自动跳下一页；连续播放、暂停/继续、倍速与断点行为保持不变。
+  - **多 TTS 后端**：新增标准 OpenAI 兼容 `/audio/speech` 提供方，可连接无需 Key 的本机服务（如 Kokoro），也可使用云端 Bearer Key；按服务支持配置模型、音色、格式与 PCM→WAV，缓存按提供方、地址、模型、音色、格式和凭据隔离。
 - **0.18.3**：修复在 DSH `0.4.0-rc.1` 上因 `engines.dsh` 未声明 `0.4.x` 兼容而被装载器拦截的问题，并在隔离的 0.4 实例中验证插件加载、学习面板与面板路由。
 - **0.18.2**：修复 0.18.1 中打开学习面板讲义时出现的 `Cannot access 'startSlide' before initialization` 渲染错误，非板书语音重试改由 ref 转发到当前播放函数（[#4](https://github.com/1194868144/dsh-learning-coach/issues/4)）。
-- **0.18.1**：板书模式语音报错点「重试」改为清当前步缓存并原地续播（不再重头播本页），服务端 `synthesizeSpeech` 网络报错附带 `error.cause?.code` 便于排查，同步精简 README 并补充实机截图（[#3](https://github.com/1194868144/dsh-learning-coach/issues/3)）。
 
 > 完整历史见 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
 
