@@ -5,7 +5,7 @@
 [![npm](https://img.shields.io/npm/v/dsh-learning-coach)](https://www.npmjs.com/package/dsh-learning-coach)
 [![license](https://img.shields.io/github/license/1194868144/dsh-learning-coach)](LICENSE)
 
-支持 **Windows / Linux**（DSH `0.2.x` & `0.3.x`，Node.js `>= 22.19.0`；不运行于 macOS），编程与非编程科目通用。把「学到哪了」从聊天记录里拿出来，把「学会没有」变成可验证的事实。
+支持 **Windows / Linux**（DSH `0.2.x`、`0.3.x` & `0.4.x`，Node.js `>= 22.19.0`；不运行于 macOS），编程与非编程科目通用。把「学到哪了」从聊天记录里拿出来，把「学会没有」变成可验证的事实。
 
 ---
 
@@ -62,7 +62,7 @@ dsh plugin --profile web add dsh-learning-coach
 ## 数据与配置
 
 - **数据位置**：默认保存在本机 `~/study/learning/<subject>/`（纯文本 `plan.json`、`log.jsonl`、`lectures/`、`materials/`、`verifies/`、`exercises/`），可在 **DSH 设置 → 学习面板设置** 中一键迁移目录、选择讲义模型与配置小米 MiMo TTS 音色/讲课风格。
-- **本地访问保护**：全部面板路由（`/dsh-learning-coach/api/*`）均经 `auth: 'required'` 与同源准入校验（同时兼容 DSH 0.2 与 0.3），外部网页无法读写学习数据；API Key 仅存本机。
+- **本地访问保护**：全部面板路由（`/dsh-learning-coach/api/*`）均经 `auth: 'required'` 与同源准入校验（同时兼容 DSH 0.2、0.3 与 0.4），外部网页无法读写学习数据；API Key 仅存本机。
 
 <details>
 <summary>手动修改数据目录与发布说明（进阶）</summary>
@@ -82,9 +82,9 @@ dsh plugin --profile web add dsh-learning-coach
 
 ## 更新记录
 
+- **0.18.3**：修复在 DSH `0.4.0-rc.1` 上因 `engines.dsh` 未声明 `0.4.x` 兼容而被装载器拦截的问题，并在隔离的 0.4 实例中验证插件加载、学习面板与面板路由。
 - **0.18.2**：修复 0.18.1 中打开学习面板讲义时出现的 `Cannot access 'startSlide' before initialization` 渲染错误，非板书语音重试改由 ref 转发到当前播放函数（[#4](https://github.com/1194868144/dsh-learning-coach/issues/4)）。
 - **0.18.1**：板书模式语音报错点「重试」改为清当前步缓存并原地续播（不再重头播本页），服务端 `synthesizeSpeech` 网络报错附带 `error.cause?.code` 便于排查，同步精简 README 并补充实机截图（[#3](https://github.com/1194868144/dsh-learning-coach/issues/3)）。
-- **0.18.0**：新增**面板内沉浸式验收室**（互动闯关、轻量数学公式渲染、Rubric 批改、3 级提示与编程一键跑测）、**本地资料库与逐字出处核验**（Markdown/DOCX/PDF）、**知心朗读风格与预合成队列**，并在 `package.json` 的 `engines.dsh` 显式声明 DSH `0.2.x` / `0.3.x` 宿主兼容性。
 
 > 完整历史见 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
 
