@@ -60,6 +60,8 @@
     "lectureSendFailed": "生成会话没有建立，请重试",
     "lectureWorkspaceMissing": "找不到当前工作区，请从会话里重新打开学习面板",
     "lectureProgressHint": "生成就在面板里进行，不会跳到别的会话；你可以在这里看进度。",
+    "boardSetupSpeech": "配置语音",
+    "boardStartText": "开始文字阅读",
     "boardStart": "开始上课",
     "boardStartHint": "开始后自动配音：声音讲到哪里，板子写到哪里；可暂停/继续，也能点“下一步”自己控制节奏",
     "boardHint": "拖动浏览 · 滚轮缩放 · 双击恢复跟随",

@@ -60,6 +60,8 @@
     "lectureSendFailed": "The generation session could not be created. Try again.",
     "lectureWorkspaceMissing": "Could not find the current workspace. Reopen the panel from a chat.",
     "lectureProgressHint": "Generation runs inside this panel; you stay here and watch the progress.",
+    "boardSetupSpeech": "Set up narration",
+    "boardStartText": "Read without audio",
     "boardStart": "Start the lecture",
     "boardStartHint": "Starts with voice: each sentence writes its line as it is spoken; pause, resume, or press Next to set the pace yourself",
     "boardHint": "Drag to explore · scroll to zoom · double-click to follow",

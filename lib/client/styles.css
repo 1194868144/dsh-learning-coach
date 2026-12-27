@@ -307,7 +307,12 @@ radial-gradient(circle at 82% 4%,rgba(47,107,82,.055),transparent 38%),
 .dlc-generationCard.is-error .dlc-generationKicker{color:var(--dsw-alias-state-error-primary,#cf222e)}
 .dlc-emptyActions{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:2px}
 
-.dlc-startOverlay{position:absolute;inset:0;z-index:9;display:grid;place-items:center;padding:30px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-2,#f6f8fa) 55%,transparent);backdrop-filter:blur(3px)}
+@container dlcpanel (max-width:640px){.dlc-lectureActions .dlc-setupSpeech>span{display:none}}
+.dlc-speechPrompt,.dlc-speechDialogHead{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.dlc-speechPrompt{padding:12px;margin-bottom:16px;border-radius:10px;background:var(--dlc-bg-subtle);color:var(--dlc-ink);font-size:14px}
+.dlc-speechDialog{width:min(480px,90vw);max-height:85vh;overflow:auto;padding:22px;border:1px solid var(--dlc-border);border-radius:16px;background:var(--dlc-bg-surface);color:var(--dlc-ink)}
+.dlc-speechDialog::backdrop{background:var(--dlc-overlay-bg)}
+.dlc-startOverlay{overflow:auto;position:absolute;inset:0;z-index:9;display:grid;place-items:center;padding:30px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-2,#f6f8fa) 55%,transparent);backdrop-filter:blur(3px)}
 .dlc-startCard{width:min(590px,100%);padding:32px 34px;border:1px solid var(--dsw-alias-border-l2,#e5e7eb);border-radius:20px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-1,#fff) 95%,transparent);box-shadow:0 30px 70px color-mix(in srgb,var(--dsw-alias-label-primary,#1f2328) 16%,transparent)}
 .dlc-startCard h2{margin:11px 0 8px;font-size:27px;line-height:35px;letter-spacing:-.5px;color:var(--dsw-alias-label-primary,#1f2328)}
 .dlc-startCard>p{margin:0;color:var(--dsw-alias-label-secondary,#5c6570);font-size:12px;line-height:20px}
