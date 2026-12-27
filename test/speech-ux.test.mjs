@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
+import { nextSingleBoardPosition } from '../lib/client/tts.js'
 
 const root = new URL('../', import.meta.url)
 const read = (relative) => readFile(new URL(relative, root), 'utf8')
@@ -75,4 +76,36 @@ test('#6 every visible board sentence has an explicit read action with its own p
   assert.match(css, /\.dlc-stepReadCue\{/)
   assert.match(css, /\.dlc-stepSpeak:focus-visible\{/)
   assert.match(css, /@media\(prefers-reduced-motion:reduce\)\{\.dlc-stepReadCue\{transition:none\}\}/)
+})
+
+test('#6 Next reads only the newly revealed sentence, crossing pages once and stopping at practice', async () => {
+  const deck = {
+    slides: [
+      { id: 'a', practice: true, steps: [{ say: '一' }, { say: '二' }] },
+      { id: 'b', steps: [{ say: '三' }, { say: '四' }] },
+      { id: 'c', steps: [{ say: '五' }] },
+    ],
+  }
+  assert.deepEqual(nextSingleBoardPosition(deck, 0, -1), [0, 0])
+  assert.deepEqual(nextSingleBoardPosition(deck, 0, 0), [0, 1])
+  assert.equal(nextSingleBoardPosition(deck, 0, 1), null, 'an unanswered practice holds the walk')
+  assert.deepEqual(nextSingleBoardPosition(deck, 0, 1, { submitted: true }), [1, 0], 'crossing reads the new board first sentence')
+  assert.deepEqual(nextSingleBoardPosition(deck, 1, 0), [1, 1])
+  assert.deepEqual(nextSingleBoardPosition(deck, 1, 1), [2, 0])
+  assert.equal(nextSingleBoardPosition(deck, 2, 0), null, 'the last step has nowhere else to read')
+
+  const lecture = await read('lib/client/pages/lecture.js')
+  const advanceStart = lecture.indexOf('const advanceBoard = React.useCallback')
+  const advanceEnd = lecture.indexOf('const playBoard = React.useCallback', advanceStart)
+  assert.ok(advanceStart > 0 && advanceEnd > advanceStart)
+  const advance = lecture.slice(advanceStart, advanceEnd)
+  assert.match(advance, /boardStopVoice\(\)/)
+  assert.match(advance, /delta > 0 && boardMode && started && !ended && !question/)
+  assert.match(advance, /config\?\.configured && boardAudio !== 'off'/)
+  assert.match(advance, /nextSingleBoardPosition\(state\.deck, index, boardCursorRef\.current/)
+  assert.match(advance, /boardStep\(delta\)/)
+  assert.match(advance, /startBoardVoice\(position\[0\], position\[1\], \{ single: true \}\)/)
+  assert.match(lecture, /onClick: \(\) => advanceBoard\(1\)/)
+  assert.match(lecture, /advanceBoard\(forward \? 1 : -1\)/)
+  assert.match(lecture, /onClick: \(\) => \{ boardStopVoice\(\); boardStep\(-1\); \}/)
 })

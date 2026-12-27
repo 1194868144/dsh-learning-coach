@@ -92,7 +92,7 @@
     "lectureProgressHint": "Generation runs inside this panel; you stay here and watch the progress.",
     "boardStart": "Start the lecture",
     "boardStartTextOnly": "Read the board in text mode",
-    "boardStartHint": "Starts with voice: each sentence writes its line as it is spoken; pause, resume, or press Next to set the pace yourself",
+    "boardStartHint": "Starts with voice: each sentence writes its line as it is spoken. Play reads continuously; Next reads only the newly written sentence, then stops",
     "boardHint": "Drag to explore · scroll to zoom · double-click to follow",
     "boardSentencePlay": "Read aloud",
     "boardSentencePlayHint": "Click to read only this sentence; click again to replay it",

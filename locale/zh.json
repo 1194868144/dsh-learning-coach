@@ -92,7 +92,7 @@
     "lectureProgressHint": "生成就在面板里进行，不会跳到别的会话；你可以在这里看进度。",
     "boardStart": "开始上课",
     "boardStartTextOnly": "开始看文字板书",
-    "boardStartHint": "开始后自动配音：声音讲到哪里，板子写到哪里；可暂停/继续，也能点“下一步”自己控制节奏",
+    "boardStartHint": "开始后自动配音：声音讲到哪里，板子写到哪里；点“播放”连续讲，“下一步”只读新出现的一句并自动停住",
     "boardHint": "拖动浏览 · 滚轮缩放 · 双击恢复跟随",
     "boardSentencePlay": "点读",
     "boardSentencePlayHint": "点击这一句，只朗读这一句；再次点击可重读",
