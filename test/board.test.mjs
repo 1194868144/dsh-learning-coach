@@ -235,6 +235,18 @@ test('board budgets: one say under 90 chars and exactly one sentence', () => {
   )
 })
 
+test('factorials inside math are not sentence breaks', () => {
+  const normalize = (say) => normalizeLecture(boardDeck(boardSlide({
+    code: null, steps: plainSteps({ 0: { say } }),
+  })))
+  for (const say of ['由 n! = n × (n−1)! 得到递推式。', '计算 $3!+2!$。', '代入 (n+1)!/n! = n+1。']) {
+    assert.equal(normalize(say).slides[0].steps[0].say, say)
+  }
+  for (const say of ['Stop! Continue.', '注意! 接着算。', '先看 n! 再算。第一步。', 'Go! Go!', '第 3! 下一句。', '注意（重点）! 下一句。']) {
+    assert.throws(() => normalize(say), /必须是单句/)
+  }
+})
+
 test('a board deck may set its shape once and pages inherit it', () => {
   const deck = normalizeLecture({
     subject: 'vue',
