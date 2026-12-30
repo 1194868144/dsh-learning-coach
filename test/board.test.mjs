@@ -252,6 +252,15 @@ for (const say of [
   '计算5!，再与结果比较。',
   '求 (n−k)! 的值。',
   '注意！',
+  '判断 a != b 是否成立。',
+  '判断 count != 0 是否成立。',
+  '在 Java 里，!flag 表示取反。',
+  '在 Java 里，if (!flag) 表示条件成立。',
+  '在 Java 里，!(a && b) 表示取反。',
+  '这里 !!flag 等价于两次取反。',
+  '数组下标可以用 !arr[i]。',
+  '样式中 color: red!important 表示优先。',
+  'CSS 里可以写 red!IMPORTANT。',
 ]) {
   test(`board sentence preserves: ${say}`, () => {
     const normalize = () => normalizeLecture(boardDeck(boardSlide({
@@ -276,6 +285,9 @@ for (const say of [
   'Wow!! Next.',
   'Stop (now)! Continue.',
   '第 2 名（成绩 100! ）继续。',
+  'Stop! Important.',
+  'Go!Go!',
+  '注意!接着算。',
 ]) {
   test(`board sentence rejects: ${say}`, () => {
     const normalize = () => normalizeLecture(boardDeck(boardSlide({
