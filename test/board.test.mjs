@@ -235,17 +235,55 @@ test('board budgets: one say under 90 chars and exactly one sentence', () => {
   )
 })
 
-test('factorials inside math are not sentence breaks', () => {
-  const normalize = (say) => normalizeLecture(boardDeck(boardSlide({
-    code: null, steps: plainSteps({ 0: { say } }),
-  })))
-  for (const say of ['由 n! = n × (n−1)! 得到递推式。', '计算 $3!+2!$。', '代入 (n+1)!/n! = n+1。']) {
-    assert.equal(normalize(say).slides[0].steps[0].say, say)
-  }
-  for (const say of ['Stop! Continue.', '注意! 接着算。', '先看 n! 再算。第一步。', 'Go! Go!', '第 3! 下一句。', '注意（重点）! 下一句。']) {
-    assert.throws(() => normalize(say), /必须是单句/)
-  }
-})
+for (const say of [
+  'n! 表示从 1 到 n 的连乘积。',
+  '5! 等于 120。',
+  '求 n! 的值。',
+  '计算 5!，再与结果比较。',
+  '先看 n! 再算。',
+  '求n!的值。',
+  'n!! 表示双阶乘。',
+  '计算 5!! 的值。',
+  '由 n! = n × (n−1)! 得到递推式。',
+  '计算 $3!+2!$。',
+  '代入 (n+1)!/n! = n+1。',
+  '计算 (2n+3)!。',
+  '（5!）等于 120。',
+  '计算5!，再与结果比较。',
+  '求 (n−k)! 的值。',
+  '注意！',
+]) {
+  test(`board sentence preserves: ${say}`, () => {
+    const normalize = () => normalizeLecture(boardDeck(boardSlide({
+      code: null, steps: plainSteps({ 0: { say } }),
+    })))
+    assert.equal(normalize().slides[0].steps[0].say, say)
+  })
+}
+
+for (const say of [
+  '（我考了100!）接着又考了90。',
+  '先看 n! 再算。第一步。',
+  'Stop! Continue.',
+  '注意! 接着算。',
+  'Go! Go!',
+  '第 3! 下一句。',
+  '注意（重点）! 下一句。',
+  '你好! 今天怎么样？',
+  '注意！下面开始计算。',
+  'n! 的值？继续算。',
+  '先算 n!!；再比较。',
+  'Wow!! Next.',
+  'Stop (now)! Continue.',
+  '第 2 名（成绩 100! ）继续。',
+]) {
+  test(`board sentence rejects: ${say}`, () => {
+    const normalize = () => normalizeLecture(boardDeck(boardSlide({
+      code: null, steps: plainSteps({ 0: { say } }),
+    })))
+    assert.throws(normalize, /必须是单句/)
+  })
+}
 
 test('a board deck may set its shape once and pages inherit it', () => {
   const deck = normalizeLecture({
