@@ -3152,3 +3152,128 @@ body[data-ds-dark-theme] .dlc-settingsPage[data-dlc-palette="slate"]{
 .dlc-stepSpeak:hover .dlc-stepReadCue,.dlc-stepSpeak:focus-visible .dlc-stepReadCue,.dlc-bnode.is-speaking .dlc-stepReadCue{color:var(--dlc-accent)}
 .dlc-stepSpeak:focus-visible{outline:none;box-shadow:var(--dlc-focus-glow)}
 @media(prefers-reduced-motion:reduce){.dlc-stepReadCue{transition:none}}
+
+/* ==================== Desk polish: topbar pairs, balanced hero, wrapped route metadata ==================== */
+.dlc-topActions>.dlc-iconButton.dlc-refreshButton{
+  border:1px solid var(--dlc-border);border-radius:999px;background:var(--dlc-bg-surface);
+  box-shadow:var(--dlc-shadow-pill),inset 0 1px 0 var(--dlc-inner-highlight);
+}
+.dlc-topActions>.dlc-iconButton.dlc-refreshButton:hover:not(:disabled){
+  border-color:var(--dlc-accent-edge);background:var(--dlc-accent-soft);color:var(--dlc-accent);
+}
+.dlc-topActions>.dlc-iconButton.dlc-refreshButton:disabled{opacity:.55;cursor:default}
+
+/* Subject trigger: room for the short route name without stealing nav width. */
+.dlc-subjectTrigger{max-width:min(248px,30vw)}
+.dlc-subjectTriggerText{flex:0 1 auto}
+
+/* Home hero: balance long Chinese titles instead of leaving a 2-3 glyph orphan. */
+.dlc-homeHero h1{
+  font-size:clamp(28px,3.85cqw,38px);line-height:1.16;letter-spacing:-.022em;
+  text-wrap:balance;overflow-wrap:break-word;
+}
+.dlc-homeHeroCopy>.dlc-homeNext{
+  display:block;max-width:520px;margin:-14px 0 20px;font-size:12px;line-height:20px;
+}
+.dlc-briefRhythm h2{max-width:100%;-webkit-line-clamp:3;line-clamp:3}
+
+/* Home subject cards: titles may take a second line; the plan meta stacks so
+   neither the completion count nor the rhythm sentence gets crushed. */
+.dlc-subjectName strong,.dlc-subjectName>span{
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;
+  white-space:normal;overflow:hidden;text-overflow:clip;
+}
+.dlc-subjectRow{align-content:start}
+.dlc-subjectPlan{
+  flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:3px;
+  padding-top:10px;margin-top:2px;
+}
+.dlc-subjectPlan strong{white-space:nowrap;font-weight:600;letter-spacing:.005em}
+.dlc-subjectPlan>span{
+  max-width:100%;white-space:normal;overflow:visible;text-overflow:clip;
+  line-height:17px;color:var(--dlc-muted);
+}
+
+/* Plan page: the parallel-subject rail hugs its content instead of stretching
+   into a tall empty wash; long route names and rhythm copy wrap in full. */
+.dlc-planDetails{align-items:start}
+.dlc-otherRoute{align-self:start}
+.dlc-otherSubjectTop{align-items:flex-start}
+.dlc-otherSubjectTop strong{
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;
+  white-space:normal;overflow:hidden;text-overflow:clip;line-height:19px;
+}
+.dlc-otherSubjectTop span{flex:none;margin-top:1px}
+.dlc-otherSubjectCard p{
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;
+  white-space:normal;overflow:hidden;text-overflow:clip;line-height:18px;
+}
+.dlc-otherSubjectCard small{line-height:17px;white-space:normal}
+
+.dlc-planBottom{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
+  gap:4px 20px;padding-top:13px;font-size:12px;line-height:19px;
+}
+.dlc-planBottom>span{min-width:0;white-space:normal;overflow:visible;text-overflow:clip}
+.dlc-planBottom>.dlc-planResearch{grid-column:1;grid-row:2;font-size:11.5px;color:var(--dlc-muted)}
+.dlc-planBottom>.dlc-inlineLink{
+  grid-column:2;grid-row:1 / span 2;align-self:center;justify-self:end;
+  margin-top:0;white-space:nowrap;
+}
+
+/* Notes quick log: the collapsed bar is keyboard-operable and the closed
+   drawer leaves the tab order instead of keeping hidden inputs focusable. */
+.dlc-quickLogDrawer{
+  visibility:hidden;
+  transition:grid-template-rows .26s cubic-bezier(.22,1,.36,1),visibility 0s linear .26s;
+}
+.dlc-quickLog.is-expanded .dlc-quickLogDrawer{
+  visibility:visible;
+  transition:grid-template-rows .26s cubic-bezier(.22,1,.36,1),visibility 0s linear 0s;
+}
+.dlc-quickLogBar[role="button"]:focus-visible{
+  outline:2px solid var(--dlc-accent);outline-offset:3px;border-radius:12px;
+}
+
+@container dlcpanel (max-width:1180px){
+  .dlc-subjectTrigger{max-width:230px}
+  .dlc-mapToolbarTools{width:100%;margin-left:0;justify-content:flex-start}
+}
+@container dlcpanel (max-width:1020px){
+  .dlc-subjectTrigger{max-width:208px}
+}
+@container dlcpanel (max-width:860px){
+  .dlc-subjectTrigger{max-width:220px}
+}
+@container dlcpanel (max-width:560px){
+  .dlc-subjectTrigger{max-width:none}
+  .dlc-planBottom{grid-template-columns:1fr;gap:5px}
+  .dlc-planBottom>.dlc-inlineLink{grid-column:1;grid-row:3;justify-self:start;margin-top:3px}
+  .dlc-otherRoute{max-width:none}
+}
+@media(prefers-reduced-motion:reduce){
+  .dlc-quickLogDrawer,.dlc-quickLog.is-expanded .dlc-quickLogDrawer{transition:none}
+}
+.dlc-otherSubjectCard p,.dlc-subjectName>span,.dlc-subjectPlan>span{text-wrap:balance}
+@media (max-width:860px){
+  .dlc-homeHeroCopy>.dlc-homeNext{font-size:11.5px;line-height:19px}
+}
+
+/* Second-pass polish from the live UX review. */
+.dlc-routeSwitch .dlc-routeStat small{
+  max-width:12em;font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--dlc-accent);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.dlc-quickLog.is-expanded .dlc-recordHint{padding:9px 12px;margin-bottom:8px}
+.dlc-quickLog.is-expanded .dlc-recordHint strong{display:none}
+.dlc-quickLog.is-expanded .dlc-recordHint p{margin-top:0}
+.dlc-briefInteractive{position:relative}
+.dlc-briefOverlay{
+  position:absolute;inset:0;z-index:2;width:100%;height:100%;padding:0;border:0;border-radius:inherit;
+  background:transparent;cursor:pointer;
+}
+.dlc-briefOverlay:active:not(:disabled){transform:none}
+.dlc-briefOverlay:focus-visible{outline:2px solid var(--dlc-focus-ring);outline-offset:2px}
+.dlc-briefInteractive:has(.dlc-briefOverlay:focus-visible) .dlc-briefArrow{
+  background:var(--dlc-accent-soft);color:var(--dlc-accent);transform:translateX(2px);
+}

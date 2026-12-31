@@ -281,6 +281,7 @@ test('client manifest and module loader contribution are complete', async () => 
   assert.equal(nextPoint.text, 'three')
   assert.equal(nextPoint.done, 2)
   assert.deepEqual({ ...exported.__ui.heroTitleParts('computed 与 watch') }, { lead: 'computed', rest: 'watch', connector: '&' })
+  assert.deepEqual({ ...exported.__ui.heroTitleParts('计算机原理：从 0 和 1 到运行中的程序') }, { lead: '计算机原理：从 0', rest: '1 到运行中的程序', connector: '&' })
   assert.deepEqual({ ...exported.__ui.heroTitleParts('Arrays') }, { lead: 'Arrays', rest: '', connector: '' })
   assert.equal(exported.__ui.lessonBrief({ outline: '目标: 分清值与事。 内容: computed、watch 的细节。' }), '分清值与事。')
   assert.equal(exported.__ui.lessonBrief({ outline: '用连续内存讲清数组的代价。' }), '用连续内存讲清数组的代价。')
